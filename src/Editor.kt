@@ -80,6 +80,7 @@ fun Editor(vm: EditorViewModel, project: Project) {
     val musicPicker = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) {
         if (it != null) vm.importMusic(it, replaceId.takeIf { id -> id != 0L }, musicAt)
     }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     var recordAt by rememberSaveable { mutableLongStateOf(0L) }
     val microphone = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
         if (it) vm.startRecording(recordAt) else vm.message = "Mikrofon rugsady berilmedi"
@@ -273,41 +274,49 @@ fun Editor(vm: EditorViewModel, project: Project) {
                         vm.selected = null
                     }
                 } else Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-                    /* Iki setir: hemme duwmeler suysurmezden gorunyar */
-                    Row(Modifier.fillMaxWidth()) {
-                        Action(Icons.Default.Add, "Goş", modifier = Modifier.weight(1f)) { picker.launch(arrayOf("video/*", "image/*")) }
-                        Action(Icons.Default.ContentCut, "Böl", modifier = Modifier.weight(1f)) { vm.split() }
-                        Action(Icons.Default.VolumeUp, "Ses", project.clips.getOrNull(current)?.isImage != true, modifier = Modifier.weight(1f)) { vm.player.pause(); settingsClip = current; settings = 0 }
-                        Action(Icons.Default.VolumeOff, if (project.muted) "Ses aç" else "Dymdyr", modifier = Modifier.weight(1f)) { vm.toggleMute() }
-                        Action(Icons.Default.Speed, "Tizlik", project.clips.getOrNull(current)?.isImage != true, modifier = Modifier.weight(1f)) { vm.player.pause(); settingsClip = current; settings = 1 }
-                        Action(Icons.Default.CropRotate, "Öwür", modifier = Modifier.weight(1f)) { vm.player.pause(); settingsClip = current; settings = 2 }
-                        Action(Icons.Default.TextFields, "Tekst", modifier = Modifier.weight(1f)) {
-                            val at = before + position
-                            vm.draft = TextItem(System.currentTimeMillis(), "", at, at + 3000)
+                    /* Iki bölüm: täze zat goşmak we saýlanan klip */
+                    Row(Modifier.fillMaxWidth(), Arrangement.Center) {
+                        listOf("Goşmak", "Klip").forEachIndexed { i, name ->
+                            Text(name, Modifier.clickable { tab = i }.padding(horizontal = 24.dp, vertical = 8.dp),
+                                color = if (tab == i) Accent else Color(0xFF9A9AA2),
+                                style = MaterialTheme.typography.labelLarge)
                         }
                     }
-                    Row(Modifier.fillMaxWidth()) {
-                        Action(Icons.Default.MusicNote, "Saz", modifier = Modifier.weight(1f)) {
-                            pickMusic()
+                    key(tab) { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        val item = Modifier.width(72.dp).heightIn(min = 56.dp)
+                        val video = project.clips.getOrNull(current)?.isImage != true
+                        if (tab == 0) {
+                            Action(Icons.Default.Add, "Wideo", modifier = item) { picker.launch(arrayOf("video/*", "image/*")) }
+                            Action(Icons.Default.TextFields, "Tekst", modifier = item) {
+                                val at = before + position
+                                vm.draft = TextItem(System.currentTimeMillis(), "", at, at + 3000)
+                            }
+                            Action(Icons.Default.MusicNote, "Saz", modifier = item) { pickMusic() }
+                            Action(Icons.Default.Mic, "Ýazgy", modifier = item) {
+                                recordAt = before + position
+                                vm.player.pause()
+                                microphone.launch(android.Manifest.permission.RECORD_AUDIO)
+                            }
+                            Action(Icons.Default.Image, "Surat", modifier = item) {
+                                recordAt = before + position
+                                vm.player.pause()
+                                picturePicker.launch(arrayOf("image/*"))
+                            }
+                            Action(Icons.Default.Star, "Stiker", modifier = item) {
+                                val at = before + position
+                                vm.sticker = Sticker(System.currentTimeMillis(), 0, at, at + 3000)
+                            }
+                        } else {
+                            Action(Icons.Default.ContentCut, "Böl", modifier = item) { vm.split() }
+                            Action(Icons.Default.VolumeUp, "Ses", video, modifier = item) { vm.player.pause(); settingsClip = current; settings = 0 }
+                            Action(Icons.Default.Speed, "Tizlik", video, modifier = item) { vm.player.pause(); settingsClip = current; settings = 1 }
+                            Action(Icons.Default.CropRotate, "Öwür", modifier = item) { vm.player.pause(); settingsClip = current; settings = 2 }
+                            Action(Icons.Default.Animation, "Geçiş", current < project.clips.lastIndex, modifier = item) { vm.beginChange(); transitionFor = current }
+                            Action(Icons.Default.ContentCopy, "Nusgala", modifier = item) { vm.duplicate(current) }
+                            Action(Icons.Default.Delete, "Poz", modifier = item) { vm.removeClip(current) }
+                            Action(Icons.Default.VolumeOff, if (project.muted) "Ses aç" else "Dymdyr", modifier = item) { vm.toggleMute() }
                         }
-                        Action(Icons.Default.Star, "Stiker", modifier = Modifier.weight(1f)) {
-                            val at = before + position
-                            vm.sticker = Sticker(System.currentTimeMillis(), 0, at, at + 3000)
-                        }
-                        Action(Icons.Default.Animation, "Geçiş", current < project.clips.lastIndex, modifier = Modifier.weight(1f)) { vm.beginChange(); transitionFor = current }
-                        Action(Icons.Default.ContentCopy, "Nusgala", modifier = Modifier.weight(1f)) { vm.duplicate(current) }
-                        Action(Icons.Default.Delete, "Poz", modifier = Modifier.weight(1f)) { vm.removeClip(current) }
-                        Action(Icons.Default.Image, "Surat", modifier = Modifier.weight(1f)) {
-                            recordAt = before + position
-                            vm.player.pause()
-                            picturePicker.launch(arrayOf("image/*"))
-                        }
-                        Action(Icons.Default.Mic, "Ýazgy", modifier = Modifier.weight(1f)) {
-                            recordAt = before + position
-                            vm.player.pause()
-                            microphone.launch(android.Manifest.permission.RECORD_AUDIO)
-                        }
-                    }
+                    } }
                 }
             }
         }
