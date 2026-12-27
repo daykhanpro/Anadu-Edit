@@ -37,6 +37,12 @@ fun MusicDialog(music: Music, close: () -> Unit, save: (Music?) -> Unit, onListe
         }
         listening = false
     }
+    var sure by remember { mutableStateOf(false) }
+    if (sure) AlertDialog(
+        onDismissRequest = { sure = false },
+        title = { Text("Saz pozulsynmy?") },
+        confirmButton = { TextButton({ sure = false; save(null); close() }) { Text("Poz", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton({ sure = false }) { Text("Ýatyr") } })
     Sheet(
         onDismissRequest = close,
         changed = m != music,
@@ -69,6 +75,6 @@ fun MusicDialog(music: Music, close: () -> Unit, save: (Music?) -> Unit, onListe
             }
         },
         confirmButton = { Button({ save(m); close() }) { Text("Ýatda sakla") } },
-        delete = { save(null); close() },
+        delete = { sure = true },
         dismissButton = { TextButton(close) { Text("Ýatyr") } })
 }
