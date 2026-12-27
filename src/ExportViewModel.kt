@@ -19,6 +19,7 @@ import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.TextureOverlay
 import com.google.common.collect.ImmutableList
 import android.content.Context
+import android.content.Intent
 import android.graphics.ImageDecoder
 import androidx.media3.common.Effect
 import androidx.media3.effect.Crop
@@ -66,7 +67,9 @@ class ExportViewModel(app: Application) : AndroidViewModel(app) {
         job = viewModelScope.launch {
             val app = getApplication<Application>()
             val temp = File(app.cacheDir, "export.mp4")
+            val service = Intent(app, ExportService::class.java)
             try {
+                app.startService(service)
                 val mbps = bitrate(side)
                 val need = clips.sumOf { it.lengthMs } / 1000 * mbps * 125_000 * 2
                 if (app.cacheDir.usableSpace < need + 50_000_000) error("Boş yer ýeterlik däl")
@@ -81,6 +84,7 @@ class ExportViewModel(app: Application) : AndroidViewModel(app) {
                 state = ExportState.Failed(e.message ?: "Näbelli säwlik")
             } finally {
                 temp.delete()
+                if (state !is ExportState.Running || job == coroutineContext[Job]) app.stopService(service)
             }
         }
     }
@@ -229,10 +233,17 @@ private class TextOverlayLayer(
     private val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     private val canvas = Canvas(bitmap)
     private var first = -1L
+    private var last: List<Any>? = null
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
         if (first < 0) first = presentationTimeUs
-        bitmap.eraseColor(Color.TRANSPARENT)
-        drawScene(canvas, bitmap.width, bitmap.height, project, offsetMs + (presentationTimeUs - first) / 1000)
+        val ms = offsetMs + (presentationTimeUs - first) / 1000
+        /* Üýtgeşme ýok bolsa öňki surat ulanylýar */
+        val key = sceneKey(project, ms)
+        if (key != last) {
+            last = key
+            bitmap.eraseColor(Color.TRANSPARENT)
+            drawScene(canvas, bitmap.width, bitmap.height, project, ms)
+        }
         return bitmap
     }
 }
