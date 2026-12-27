@@ -137,6 +137,8 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
         seek()
         user = false
     }
+    /* Çep gyra kesilenden soň timeline ýuwaş süýşýär */
+    var smooth by remember { mutableStateOf(false) }
     LaunchedEffect(at, zoom, view) {
         val target = (at / 1000f * zoom * density).toInt()
         if (user) return@LaunchedEffect
@@ -151,8 +153,6 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
     val prefs = LocalContext.current.getSharedPreferences("ui", Context.MODE_PRIVATE)
     var hint by remember { mutableStateOf(prefs.getBoolean("moveHint", true)) }
     fun closeHint() { hint = false; prefs.edit().putBoolean("moveHint", false).apply() }
-    /* Çep gyra kesilenden soň timeline ýuwaş süýşýär */
-    var smooth by remember { mutableStateOf(false) }
     Box(contentAlignment = Alignment.TopCenter) {
     Box(
         Modifier.fillMaxWidth().height(timelineHeight).background(Panel).onSizeChanged { view = it.width }
