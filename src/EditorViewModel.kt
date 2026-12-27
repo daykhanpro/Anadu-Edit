@@ -1,0 +1,392 @@
+package com.anadu.edit
+
+import android.app.Application
+import android.content.Intent
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import com.anadu.edit.data.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.UUID
+
+/* Trim wagtynda görkezilýän kadr we täze dowamlylyk */
+data class Trim(val id: Long, val uri: String, val image: Boolean, val ms: Long, val length: Long, val rotation: Int)
+
+class EditorViewModel(app: Application, private val state: SavedStateHandle) : AndroidViewModel(app) {
+    private val store = ProjectStore(app)
+    private val lock = Mutex()
+    var projects by mutableStateOf(emptyList<Project>()); private set
+    var openId by mutableStateOf(state.get<String>("open")); private set
+    var message by mutableStateOf<String?>(null)
+    var ready by mutableStateOf(false); private set
+    private var canSave = true
+    val current get() = projects.find { it.id == openId }
+
+    val player = ExoPlayer.Builder(app).build().apply {
+        addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                message = "Wideony açyp bolmady: fayl pozulan ýa-da goldanmaýar"
+            }
+        })
+    }
+
+    init {
+        viewModelScope.launch {
+            launch { delay(1); syncMusic() }
+            try {
+                projects = withContext(Dispatchers.IO) { store.load() }
+            } catch (e: Exception) {
+                canSave = false
+                message = "Proýektleri okap bolmady"
+            }
+            ready = true
+            preview()
+            repair()
+        }
+    }
+
+    private fun update(list: List<Project>) {
+        projects = list
+        if (!canSave) { message = "Ýatda saklanmaýar: köne maglumat okalmady"; return }
+        viewModelScope.launch {
+            try {
+                lock.withLock { withContext(Dispatchers.IO) { store.save(projects) } }
+            } catch (e: Exception) {
+                message = "Ýatda saklap bolmady: boş ýeri barlaň"
+            }
+        }
+    }
+
+    private val undoStack = ArrayDeque<Project>()
+    private val redoStack = ArrayDeque<Project>()
+    var canUndo by mutableStateOf(false); private set
+    var canRedo by mutableStateOf(false); private set
+
+    fun open(id: String?) {
+        openId = id; state["open"] = id
+        deleted = null; selected = null
+        undoStack.clear(); redoStack.clear(); flags(); draft = null; sticker = null
+        preview()
+        repair()
+    }
+    fun create(name: String) {
+        val p = Project(UUID.randomUUID().toString(), name, updated = System.currentTimeMillis())
+        update(listOf(p) + projects); open(p.id)
+    }
+    fun rename(id: String, name: String) = update(projects.map { if (it.id == id) it.copy(name = name, updated = System.currentTimeMillis()) else it })
+    fun copyProject(id: String) {
+        val p = projects.find { it.id == id } ?: return
+        update(listOf(p.copy(id = UUID.randomUUID().toString(), name = p.name.take(32) + " (nusga)",
+            updated = System.currentTimeMillis())) + projects)
+    }
+    fun delete(id: String) = update(projects.filterNot { it.id == id })
+
+    fun import(uris: List<Uri>) {
+        val id = openId ?: return
+        viewModelScope.launch {
+            loading = true
+            val clips = try { withContext(Dispatchers.IO) { uris.mapNotNull(::readClip) } } finally { loading = false }
+            if (clips.size < uris.size) message = "Käbir fayllary açyp bolmady"
+            if (clips.isNotEmpty() && openId == id) edit(current?.clips.orEmpty() + clips)
+        }
+    }
+
+    private fun duration(uri: Uri): Long {
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(getApplication<Application>(), uri)
+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0
+        } catch (e: Exception) { 0 } finally { r.release() }
+    }
+
+    private fun readClip(uri: Uri): Clip? = try {
+        val cr = getApplication<Application>().contentResolver
+        cr.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val name = cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+        val type = cr.getType(uri).orEmpty()
+        if (type.startsWith("image/")) Clip(uri.toString(), name ?: "Surat", 30_000, endMs = 3000, mime = type)
+        else {
+            val d = duration(uri)
+            if (d > 0) Clip(uri.toString(), name ?: "Wideo", d) else null
+        }
+    } catch (e: Exception) { null }
+
+    /* 1-nji tapgyrda saklanan klipleriň dowamlylygyny dolduryar */
+    private fun repair() {
+        val p = current ?: return
+        if (p.clips.none { it.durationMs <= 0 }) return
+        viewModelScope.launch {
+            val fixed = withContext(Dispatchers.IO) {
+                p.clips.mapNotNull {
+                    if (it.durationMs > 0) it else {
+                        val d = duration(Uri.parse(it.uri))
+                        if (d > 0) Clip(it.uri, it.name, d) else null
+                    }
+                }
+            }
+            if (fixed.size < p.clips.size) message = "Käbir wideo tapylmady"
+            if (openId == p.id) { setClips(fixed); preview() }
+        }
+    }
+
+    private fun setClips(clips: List<Clip>) =
+        update(projects.map { if (it.id == openId) it.copy(clips = clips) else it })
+
+    private fun flags() { canUndo = undoStack.isNotEmpty(); canRedo = redoStack.isNotEmpty() }
+
+    var draft by mutableStateOf<TextItem?>(null)
+    var trimming by mutableStateOf<Trim?>(null)
+
+    private val musicPlayer = ExoPlayer.Builder(app).build().apply {
+        addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) { message = "Aýdymy açyp bolmady" }
+        })
+    }
+
+    var sticker by mutableStateOf<Sticker?>(null)
+    var selected by mutableStateOf<Long?>(null)
+    var loading by mutableStateOf(false); private set
+    /* Pozulandan soň "Yza gaýtar" hödürlenýär */
+    var deleted by mutableStateOf<String?>(null)
+    var clipDraft by mutableStateOf<Clip?>(null)
+    var moving by mutableStateOf<Any?>(null)
+    fun saveSticker(s: Sticker) {
+        current?.let { p -> commit(p.copy(stickers = p.stickers.filterNot { it.id == s.id } + s)) }
+    }
+    fun deleteSticker(id: Long) {
+        current?.let { p -> if (p.stickers.any { it.id == id }) { commit(p.copy(stickers = p.stickers.filterNot { it.id == id })); deleted = "Stiker pozuldy" } }
+    }
+    /* Media uytgemeyar: player tazeden yuklenmeyar */
+    fun setTransition(i: Int, type: Int, ms: Long, all: Boolean = false) {
+        val p = current ?: return
+        commit(p.copy(clips = p.clips.mapIndexed { n, c ->
+            if (n == i || (all && n < p.clips.lastIndex)) c.copy(transition = type, transitionMs = ms) else c
+        }))
+    }
+
+    fun playTransition(i: Int) {
+        val clips = current?.clips.orEmpty()
+        val c = clips.getOrNull(i) ?: return
+        val inside = (c.lengthMs - c.transitionMs / 2 - 500).coerceAtLeast(0)
+        player.seekTo(i, (inside * c.speed).toLong())
+        player.play()
+    }
+
+    fun updateClip(i: Int, c: Clip) = edit(current?.clips.orEmpty().mapIndexed { n, old -> if (n == i) c else old }, i)
+    /* page 0: ses, 1: tizlik; suratlar uytgemeyar */
+    fun updateAll(c: Clip, page: Int) = edit(current?.clips.orEmpty().map {
+        if (it.isImage) it
+        else if (page == 0) it.copy(volume = c.volume, fadeIn = c.fadeIn, fadeOut = c.fadeOut)
+        else it.copy(speed = c.speed)
+    })
+    fun setFormat(format: Int, fill: Boolean) { current?.let { commit(it.copy(format = format, fill = fill)) } }
+
+    /* m == null: aydym pozulyar */
+    fun setMusic(id: Long, m: Music?) {
+        val p = current ?: return
+        if (p.musics.none { it.id == id }) return
+        if (m == null) deleted = "Saz pozuldy"
+        commit(p.copy(musics = p.musics.mapNotNull { if (it.id == id) m else it }))
+    }
+
+    /* Aydym calsylanda saklanjak ses sazlamalary */
+    var keepSound: Music? = null
+
+    fun importMusic(uri: Uri, replace: Long? = null) {
+        val id = openId ?: return
+        viewModelScope.launch {
+            val clip = withContext(Dispatchers.IO) { readClip(uri) }
+            val p = current
+            if (clip == null) { message = "Ses faylyny açyp bolmady"; return@launch }
+            if (p == null || openId != id) return@launch
+            val old = p.musics.find { it.id == replace }
+            val total = p.clips.sumOf { it.lengthMs }
+            val start = old?.start ?: (p.placed(total).maxOfOrNull { it.begin + it.length } ?: 0L)
+            if (old == null && p.musics.isNotEmpty() && start > total - 500) {
+                message = "Saz üçin boş yer ýok: öňki aýdymy gysgaldyň"; return@launch
+            }
+            var music = Music(clip.uri, clip.name, clip.durationMs, start = start)
+            if (old != null) {
+                val from = keepSound?.takeIf { it.id == old.id } ?: old
+                music = music.copy(id = old.id, volume = from.volume, fadeIn = from.fadeIn, fadeOut = from.fadeOut)
+            }
+            commit(p.copy(musics = p.musics.filterNot { it.id == replace } + music))
+        }
+    }
+
+    private suspend fun syncMusic() {
+        var loaded: String? = null
+        while (true) {
+            val p = current
+            val c = p?.clips?.getOrNull(player.currentMediaItemIndex)?.let { s -> clipDraft?.takeIf { it.id == s.id } ?: s }
+            if (c != null) {
+                if (player.playbackParameters.speed != c.speed) player.setPlaybackSpeed(c.speed)
+                player.volume = c.gain((player.currentPosition / c.speed).toLong())
+            }
+            val at = p?.let {
+                it.clips.take(player.currentMediaItemIndex).sumOf { clip -> clip.lengthMs } +
+                    (player.currentPosition / (c?.speed ?: 1f)).toLong()
+            } ?: 0L
+            /* Hazirki ya-da indiki aydym */
+            val next = p?.placed(p.clips.sumOf { it.lengthMs })?.firstOrNull { at < it.begin + it.length }
+            val m = next?.music
+            val key = m?.let { "${it.id} ${it.uri} ${it.from} ${it.to}" }
+            if (key != loaded) {
+                loaded = key
+                musicPlayer.clearMediaItems()
+                if (m != null) {
+                    musicPlayer.setMediaItem(Clip(m.uri, m.name, m.durationMs, m.from, m.to).mediaItem())
+                    musicPlayer.prepare()
+                }
+            }
+            val inside = if (next != null) at - next.begin else -1L
+            if (next != null && m != null && player.isPlaying && inside >= 0) {
+                if (kotlin.math.abs(musicPlayer.currentPosition - inside) > 300) musicPlayer.seekTo(inside)
+                musicPlayer.volume = m.gain(inside, next.length)
+                musicPlayer.play()
+            } else musicPlayer.pause()
+            delay(50)
+        }
+    }
+
+    /* Tekst we stikerler öz klipi bilen süýşýär */
+    private fun follow(old: List<Clip>, new: List<Clip>, at: Long): Long {
+        var begin = 0L
+        for (c in old) {
+            if (at < begin + c.lengthMs) {
+                val src = c.startMs + ((at - begin) * c.speed).toLong()
+                fun has(n: Clip) = src >= n.startMs && src < n.endMs
+                val ids = old.map { it.id }
+                val n = new.find { it.id == c.id && has(it) }
+                    ?: new.find { it.id !in ids && it.uri == c.uri && has(it) }
+                    ?: new.find { it.id == c.id }
+                    ?: return begin.coerceAtMost(new.sumOf { it.lengthMs })
+                val inside = ((src.coerceIn(n.startMs, n.endMs) - n.startMs) / n.speed).toLong()
+                return new.takeWhile { it !== n }.sumOf { it.lengthMs } + inside
+            }
+            begin += c.lengthMs
+        }
+        return at
+    }
+
+    fun duplicate(i: Int) {
+        val list = current?.clips.orEmpty().toMutableList()
+        val c = list.getOrNull(i) ?: return
+        list.add(i + 1, c.copy(id = System.nanoTime()))
+        edit(list, i + 1)
+    }
+
+    /* Panel acylandaky yagday: "Ýatyr" basylsa yzyna gaytarylyar */
+    private var mark: Triple<Project, List<Project>, List<Project>>? = null
+    fun beginChange() { mark = current?.let { Triple(it, undoStack.toList(), redoStack.toList()) } }
+    fun cancelChange() {
+        val (old, undos, redos) = mark ?: return
+        mark = null
+        if (current?.id != old.id || current == old) return
+        undoStack.clear(); undoStack.addAll(undos)
+        redoStack.clear(); redoStack.addAll(redos)
+        flags()
+        update(projects.map { if (it.id == old.id) old else it })
+    }
+
+    private fun commit(changed: Project) {
+        val old = current ?: return
+        var next = changed
+        if (old.clips != next.clips) next = next.copy(
+            texts = next.texts.map { val s = follow(old.clips, next.clips, it.start); it.copy(start = s, end = s + it.end - it.start) },
+            stickers = next.stickers.map { val s = follow(old.clips, next.clips, it.start); it.copy(start = s, end = s + it.end - it.start) })
+        if (old == next) return
+        next = next.copy(updated = System.currentTimeMillis())
+        undoStack.addLast(old)
+        if (undoStack.size > 50) undoStack.removeFirst()
+        redoStack.clear(); flags()
+        update(projects.map { if (it.id == next.id) next else it })
+    }
+
+    private fun edit(clips: List<Clip>, index: Int = player.currentMediaItemIndex, pos: Long = 0) {
+        val old = current ?: return
+        if (old.clips == clips) return
+        commit(old.copy(clips = clips)); preview(index, pos)
+    }
+
+    fun saveText(t: TextItem) {
+        val p = current ?: return
+        commit(p.copy(texts = p.texts.filterNot { it.id == t.id } + t))
+    }
+    fun deleteText(id: Long) {
+        val p = current ?: return
+        if (p.texts.any { it.id == id }) { commit(p.copy(texts = p.texts.filterNot { it.id == id })); deleted = "Tekst pozuldy" }
+    }
+
+    fun undo() = step(undoStack, redoStack)
+    fun redo() = step(redoStack, undoStack)
+    private fun step(from: ArrayDeque<Project>, to: ArrayDeque<Project>) {
+        val now = current ?: return
+        val next = from.removeLastOrNull() ?: return
+        to.addLast(now); flags()
+        update(projects.map { if (it.id == next.id) next.copy(name = now.name) else it })
+        if (next.clips != now.clips) preview(player.currentMediaItemIndex)
+    }
+
+    fun removeClip(i: Int) { edit(current?.clips.orEmpty().filterIndexed { n, _ -> n != i }, i); deleted = "Klip pozuldy" }
+
+    fun move(i: Int, by: Int) {
+        val list = current?.clips.orEmpty().toMutableList()
+        if (i !in list.indices || i + by !in list.indices) return
+        list.add(i + by, list.removeAt(i))
+        edit(list, i + by)
+    }
+
+    fun trim(i: Int, start: Long, end: Long) {
+        val list = current?.clips.orEmpty().toMutableList()
+        val c = list.getOrNull(i) ?: return
+        if (end - start < MIN_MS) { message = "Klip örän gysga"; return }
+        list[i] = c.copy(startMs = start, endMs = end)
+        edit(list, i)
+    }
+
+    fun split() {
+        val list = current?.clips.orEmpty().toMutableList()
+        val i = player.currentMediaItemIndex
+        val c = list.getOrNull(i) ?: return
+        val at = c.startMs + player.currentPosition
+        if (at - c.startMs < MIN_MS || c.endMs - at < MIN_MS) { message = "Bölmek üçin klipiň ortarak ýerini saýlaň"; return }
+        list[i] = c.copy(endMs = at, transition = 0)
+        list.add(i + 1, c.copy(startMs = at, id = System.nanoTime()))
+        edit(list, i + 1)
+    }
+
+    fun select(index: Int, pos: Long = 0) = player.seekTo(index, pos)
+
+    /* Timeline boyunca hazirki wagt (ms) */
+    fun now(): Long {
+        val clips = current?.clips.orEmpty()
+        val i = player.currentMediaItemIndex
+        val speed = clips.getOrNull(i)?.speed ?: 1f
+        return clips.take(i).sumOf { it.lengthMs } + (player.currentPosition / speed).toLong()
+    }
+
+    private fun preview(index: Int = 0, pos: Long = 0) {
+        val clips = current?.clips.orEmpty()
+        val items = clips.filter { it.durationMs > 0 }.map { it.mediaItem() }
+        player.setMediaItems(items, index.coerceIn(0, maxOf(items.lastIndex, 0)), pos)
+        player.prepare()
+    }
+
+    override fun onCleared() { player.release(); musicPlayer.release() }
+
+    private companion object { const val MIN_MS = 200L }
+}

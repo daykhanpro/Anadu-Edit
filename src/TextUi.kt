@@ -1,0 +1,152 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+package com.anadu.edit.ui
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Typeface
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.ui.PlayerView
+import com.anadu.edit.*
+import com.anadu.edit.data.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal val colors = listOf(-1, 0xFF000000.toInt(), 0xFFE53935.toInt(), 0xFFFFC107.toInt(), 0xFF43A047.toInt(), 0xFF1E88E5.toInt(), 0xFF8E24AA.toInt(),
+    0xFFFB8C00.toInt(), 0xFFEC407A.toInt(), 0xFF00BCD4.toInt(), 0xFFC0CA33.toInt(), 0xFF795548.toInt(), 0xFF9E9E9E.toInt())
+
+@Composable
+internal fun Chips(names: List<String>, selected: Int, onSelect: (Int) -> Unit) =
+    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+        names.forEachIndexed { i, n -> FilterChip(i == selected, { onSelect(i) }, { Text(n) }) }
+    }
+
+@Composable
+internal fun Swatches(list: List<Int>, selected: Int, onSelect: (Int) -> Unit) =
+    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(2.dp)) {
+        list.forEach { c ->
+            val outline = MaterialTheme.colorScheme.run { if (c == selected) primary else outlineVariant }
+            /* Basylyan yer 48dp, gorunyan tegelek 36dp */
+            Box(Modifier.size(48.dp).clickable { onSelect(c) }, Alignment.Center) {
+                Box(Modifier.size(36.dp).background(Color(c), CircleShape)
+                    .border(if (c == selected) 3.dp else 1.dp, outline, CircleShape), Alignment.Center) {
+                    if (c == 0) Text("Ø")
+                }
+            }
+        }
+    }
+
+private val fontLabels = listOf("Adaty", "Serif", "Mono", "Golýazma", "Dar", "Erkin", "Mono serif", "Kiçi baş harp")
+
+@Composable
+fun TextDialog(vm: EditorViewModel, t: TextItem, total: Long) {
+    var tab by remember { mutableIntStateOf(0) }
+    var word by remember { mutableIntStateOf(-1) }
+    var cut by remember { mutableStateOf(false) }
+    /* Stil: 0 harp, 1 fon, 2 kontur renki */
+    var part by remember { mutableIntStateOf(0) }
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.45f).dp
+    fun set(n: TextItem) { vm.draft = n }
+    val words = t.text.trim().split(Regex("\\s+"))
+    val length = t.end - t.start
+    val max = maxOf(total, t.end).toFloat()
+    val saved = vm.current?.texts?.find { it.id == t.id }
+    Sheet(
+        inline = true,
+        onDismissRequest = { vm.draft = null },
+        changed = if (saved == null) t.text.isNotBlank() else saved != t,
+        title = {
+            TabRow(selectedTabIndex = tab, containerColor = Panel) {
+                listOf("Tekst", "Stil", "Wagt").forEachIndexed { i, n -> Tab(tab == i, { tab = i }, text = { Text(n) }) }
+            }
+        },
+        text = {
+            Column(Modifier.heightIn(max = maxHeight).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                when (tab) {
+                    0 -> {
+                        OutlinedTextField(t.text, {
+                            cut = it.length > 60
+                            val s = it.replace('\n', ' ').take(60)
+                            val same = s.trim().split(Regex("\\s+")).size == words.size
+                            set(t.copy(text = s, words = if (same) t.words else emptyList()))
+                        }, label = { Text("Tekst") }, isError = cut, supportingText = {
+                            Text(if (cut) "Iň köp 60 harp: artygy kesildi" else "${t.text.length}/60")
+                        })
+                        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+                            fontNames.forEachIndexed { i, name ->
+                                val family = remember(name) {
+                                    FontFamily(Typeface(android.graphics.Typeface.create(name, android.graphics.Typeface.BOLD)))
+                                }
+                                FilterChip(t.font == i, { set(t.copy(font = i)) }, { Text(fontLabels[i], fontFamily = family) })
+                            }
+                        }
+                        Chips(listOf("Hereketsiz", "Ýuwaş çykyş", "Tolkun", "Böküş"), t.anim) { set(t.copy(anim = it)) }
+                    }
+                    1 -> {
+                        Chips(listOf("Harp reňki", "Fon", "Kontur"), part) { part = it }
+                        when (part) {
+                            0 -> Swatches(colors, t.color) { set(t.copy(color = it)) }
+                            1 -> Swatches(listOf(0) + colors, t.bg) { set(t.copy(bg = it)) }
+                            else -> Swatches(listOf(0) + colors, t.outline) { set(t.copy(outline = it)) }
+                        }
+                        FilterChip(t.shadow, { set(t.copy(shadow = !t.shadow)) }, { Text("Kölege") })
+                        Text("Ölçeg"); Slider(t.size, { set(t.copy(size = it)) }, valueRange = 0.04f..0.18f)
+                        Text("Kese ýeri"); Slider(t.x, { set(t.copy(x = it)) })
+                        Text("Beýikligi"); Slider(t.y, { set(t.copy(y = it)) }, valueRange = 0.05f..0.95f)
+                    }
+                    else -> {
+                        Text("Tekst: %.1f – %.1f s".format(t.start / 1000f, t.end / 1000f))
+                        RangeSlider(t.start.toFloat()..t.end.toFloat(), { r ->
+                            if (r.endInclusive - r.start >= 200) set(t.copy(start = r.start.toLong(), end = r.endInclusive.toLong(), words = emptyList()))
+                        }, valueRange = 0f..max)
+                        fun times(a: Long, b: Long) = set(t.copy(start = a, end = b,
+                            words = if (b - a == length) t.words else emptyList()))
+                        TimeStep("Başy", t.start, vm::now) { times(it.coerceIn(0, t.end - 200), t.end) }
+                        TimeStep("Soňy", t.end, vm::now) { times(t.start, it.coerceIn(t.start + 200, max.toLong())) }
+                        Text("Sözüň wagty")
+                        if (t.text.isBlank()) Text("Ilki tekst ýazyň", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else Chips(words, word) { word = it }
+                        if (t.text.isNotBlank() && word in words.indices) {
+                            val spans = if (t.words.size == words.size) t.words else List(words.size) { Span(0, length) }
+                            val s = spans[word]
+                            Text("%.1f – %.1f s".format(s.from / 1000f, s.to / 1000f))
+                            RangeSlider(s.from.toFloat()..s.to.toFloat(), { r ->
+                                set(t.copy(words = spans.mapIndexed { i, old ->
+                                    if (i == word) Span(r.start.toLong(), r.endInclusive.toLong()) else old
+                                }))
+                            }, valueRange = 0f..length.toFloat())
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                vm.saveText(t.copy(text = words.joinToString(" ")))
+                vm.draft = null
+            }, enabled = t.text.isNotBlank()) { Text("Ýatda sakla") }
+        },
+        delete = if (saved != null) { { vm.deleteText(t.id); vm.draft = null } } else null,
+        dismissButton = { TextButton({ vm.draft = null }) { Text("Ýatyr") } })
+}
+
+/* Takyk wagt: 0.1 s adim ya-da hazirki pursat */
+@Composable
+internal fun TimeStep(label: String, value: Long, now: () -> Long, set: (Long) -> Unit) =
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("$label: %.1f s".format(value / 1000f), Modifier.weight(1f))
+        TextButton({ set(value - 100) }) { Text("-0.1") }
+        TextButton({ set(value + 100) }) { Text("+0.1") }
+        TextButton({ set(now()) }) { Text("Şu wagt") }
+    }
