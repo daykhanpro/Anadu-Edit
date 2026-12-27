@@ -79,6 +79,18 @@ fun Editor(vm: EditorViewModel, project: Project) {
     val musicPicker = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) {
         if (it != null) vm.importMusic(it, replaceId.takeIf { id -> id != 0L })
     }
+    var recordAt by rememberSaveable { mutableLongStateOf(0L) }
+    val microphone = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
+        if (it) vm.startRecording(recordAt) else vm.message = "Mikrofon rugsady berilmedi"
+    }
+    val picturePicker = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) {
+        if (it != null) vm.importPicture(it, recordAt)
+    }
+    if (vm.recording) AlertDialog(
+        onDismissRequest = {},
+        title = { Text("Ses ýazylýar…") },
+        text = { Text("Mikrofona gürläň.") },
+        confirmButton = { TextButton({ vm.stopRecording() }) { Text("Togtat") } })
     fun pickMusic(replace: Long = 0L) { replaceId = replace; musicPicker.launch(arrayOf("audio/*")) }
     val selMusic = project.musics.find { it.id == vm.selected }
     if (sound) selMusic?.let { m ->
@@ -280,7 +292,16 @@ fun Editor(vm: EditorViewModel, project: Project) {
                         Action(Icons.Default.Animation, "Geçiş", current < project.clips.lastIndex, modifier = Modifier.weight(1f)) { vm.beginChange(); transitionFor = current }
                         Action(Icons.Default.ContentCopy, "Nusgala", modifier = Modifier.weight(1f)) { vm.duplicate(current) }
                         Action(Icons.Default.Delete, "Poz", modifier = Modifier.weight(1f)) { vm.removeClip(current) }
-                        Spacer(Modifier.weight(1f))
+                        Action(Icons.Default.Image, "Surat", modifier = Modifier.weight(1f)) {
+                            recordAt = before + position
+                            vm.player.pause()
+                            picturePicker.launch(arrayOf("image/*"))
+                        }
+                        Action(Icons.Default.Mic, "Ýazgy", modifier = Modifier.weight(1f)) {
+                            recordAt = before + position
+                            vm.player.pause()
+                            microphone.launch(android.Manifest.permission.RECORD_AUDIO)
+                        }
                     }
                 }
             }
