@@ -152,7 +152,7 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
     val rows = maxOf(1, pack(p.texts, { it.start }, { it.end }).size) +
         maxOf(1, pack(p.stickers, { it.start }, { it.end }).size) + 1 +
         (if (p.musics.any { it.voice }) 1 else 0)
-    val needed = 128f + (if (p.clips.size > 1) 52f else 0f) + rows * 48f
+    val needed = 88f + (if (p.clips.size > 1) 52f else 0f) + rows * 48f
     val limit = maxOf(130f, LocalConfiguration.current.screenHeightDp * 0.4f)
     val timelineHeight = needed.coerceIn(130f, limit).dp
     val prefs = LocalContext.current.getSharedPreferences("ui", Context.MODE_PRIVATE)
@@ -175,7 +175,7 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
             }
             .verticalScroll(down).horizontalScroll(scroll)
     ) {
-        Column(Modifier.padding(start = half, end = half, top = 8.dp, bottom = 40.dp).width(dp(total)), Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(start = half, end = half, top = 8.dp).width(dp(total)), Arrangement.spacedBy(4.dp)) {
             /* Wagt çyzgyjy: diňe görünýän belgiler */
             Box(Modifier.fillMaxWidth().height(16.dp)) {
                 val step = kotlin.math.ceil(64f / zoom).toInt().coerceAtLeast(1)
@@ -312,16 +312,8 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
             Icon(Icons.Default.Add, "Wideo ýa surat goş", Modifier.size(28.dp), tint = Ink)
         }
     }
-    /* Bir barmak bilen ulaltmak */
-    if (!user && !playing) Row(Modifier.align(Alignment.BottomStart).background(Color(0xCC000000), RoundedCornerShape(8.dp))) {
-        listOf("−" to 0.7f, "+" to 1.4f).forEach { (sign, k) ->
-            Box(Modifier.size(40.dp).clickable { onZoom((zoom * k).coerceIn(6f, 96f)) }, Alignment.Center) {
-                Text(sign, color = Color.White, style = MaterialTheme.typography.titleLarge)
-            }
-        }
-    }
     if (hint && (p.clips.size > 1 || p.texts.isNotEmpty() || p.stickers.isNotEmpty())) Text("Süýşürmek üçin klipe, tekste ýa stikere uzak basyň  ✕",
-        Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp).background(Color(0xCC000000)).clickable { closeHint() }
+        Modifier.align(Alignment.BottomCenter).background(Color(0xCC000000)).clickable { closeHint() }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         color = Color.White, style = MaterialTheme.typography.labelSmall)
     }
