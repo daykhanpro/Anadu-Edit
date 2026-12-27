@@ -4,15 +4,17 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Movie
+import android.graphics.RectF
 import com.anadu.edit.data.Project
 import com.anadu.edit.data.Sticker
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-val stickerNames = listOf("Ýyldyz", "Ýürek", "Tegelek", "Ok", "Gar")
-val emojis = listOf("😀", "😂", "😍", "🥳", "😎", "👍", "👏", "🙏", "🔥", "✨", "🎉", "🎂", "🎁", "🎈", "🎄", "🎅", "⛄", "🌸", "🌹", "👑", "💯", "❤️", "🐱", "🚗")
-val stickerAnims = listOf("Ýok", "Ulalýar", "Aýlanýar", "Bökýär")
+val stickerNames = listOf("Ýyldyz", "Ýürek", "Tegelek", "Ok", "Gar", "Like", "Abuna", "Jaň", "Oýnat", "Teswir",
+    "Link", "Paýlaş", "Habar", "Kamera", "Saz", "Ot", "AI")
+val stickerAnims = listOf("Ýok", "Ulalýar", "Aýlanýar", "Bökýär", "Sallanýar", "Titreýär")
 
 fun stickerLabel(s: Sticker) = when {
     s.image.isNotEmpty() -> "Surat"
@@ -43,7 +45,10 @@ fun sceneKey(project: Project, ms: Long): List<Any> {
         val d = abs(ms - boundary)
         if (d < half) { key += i; key += d }
     }
-    project.stickers.filter { ms >= it.start && ms < it.end }.forEach { key += it.id; if (it.anim != 0) key += ms }
+    project.stickers.filter { ms >= it.start && ms < it.end }.forEach {
+        key += it.id
+        if (it.anim != 0 || it.image.endsWith(".gif", true) || (it.image.isEmpty() && it.shape in listOf(7, 9, 15, 16))) key += ms
+    }
     project.texts.filter { ms >= it.start && ms < it.end }.forEach { t ->
         val dt = ms - t.start
         key += t.id
@@ -79,10 +84,44 @@ fun drawScene(canvas: Canvas, w: Int, h: Int, project: Project, ms: Long) {
     drawTexts(canvas, w, h, project.texts, ms)
 }
 
+private class Gif(val movie: Movie, val frame: android.graphics.Bitmap)
+private val gifs = android.util.LruCache<String, Gif>(4)
+
+private fun gif(uri: String): Gif? = gifs.get(uri) ?: try {
+    val bytes = java.io.File(android.net.Uri.parse(uri).path!!).readBytes()
+    Movie.decodeByteArray(bytes, 0, bytes.size)?.takeIf { it.width() > 0 && it.height() > 0 }?.let { m ->
+        Gif(m, android.graphics.Bitmap.createBitmap(m.width(), m.height(), android.graphics.Bitmap.Config.ARGB_8888))
+            .also { gifs.put(uri, it) }
+    }
+} catch (e: Exception) { null }
+
+private fun picture(canvas: Canvas, b: android.graphics.Bitmap) {
+    val k = 1f / maxOf(b.width, b.height)
+    canvas.drawBitmap(b, null, RectF(-b.width * k, -b.height * k, b.width * k, b.height * k), Paint(Paint.FILTER_BITMAP_FLAG))
+}
+
+private fun poly(vararg v: Float) = Path().apply {
+    moveTo(v[0], v[1])
+    for (i in 2 until v.size step 2) lineTo(v[i], v[i + 1])
+    close()
+}
+
+private fun pill(canvas: Canvas, text: String, p: Paint, on: Int) {
+    p.textSize = 0.42f
+    p.textAlign = Paint.Align.CENTER
+    p.typeface = android.graphics.Typeface.DEFAULT_BOLD
+    val half = maxOf(1f, p.measureText(text) / 2 + 0.25f)
+    canvas.drawRoundRect(-half, -0.4f, half, 0.4f, 0.4f, 0.4f, p)
+    p.color = on
+    canvas.drawText(text, 0f, 0.15f, p)
+}
+
 fun drawSticker(canvas: Canvas, w: Int, h: Int, s: Sticker, ms: Long = s.start) {
-    val dt = (ms - s.start).toFloat()
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    paint.color = s.color
+    val dt = (ms - s.start) * s.animSpeed
+    val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    p.color = s.color
+    /* Nyşanyň üstündäki reňk */
+    val on = if (Color.luminance(s.color) > 0.5f) Color.BLACK else Color.WHITE
     val r = s.size * minOf(w, h) / 2
     canvas.save()
     canvas.translate(s.x * w, s.y * h)
@@ -91,64 +130,112 @@ fun drawSticker(canvas: Canvas, w: Int, h: Int, s: Sticker, ms: Long = s.start) 
         1 -> (1f + 0.15f * sin(dt / 200f)).let { canvas.scale(it, it) }
         2 -> canvas.rotate(dt * 0.12f % 360f)
         3 -> canvas.translate(0f, -abs(sin(dt / 250f)) * 0.5f)
+        4 -> canvas.rotate(sin(dt / 180f) * 14f)
+        5 -> canvas.translate(sin(dt / 23f) * 0.07f, sin(dt / 31f) * 0.07f)
     }
     if (s.image.isNotEmpty()) {
-        sticker(s.image)?.let { b ->
-            val k = 2f / maxOf(b.width, b.height)
-            val x = b.width * k / 2
-            val y = b.height * k / 2
-            canvas.drawBitmap(b, null, android.graphics.RectF(-x, -y, x, y), Paint(Paint.FILTER_BITMAP_FLAG))
-        }
-        canvas.restore()
-        return
-    }
-    if (s.emoji.isNotEmpty()) {
-        canvas.restore()
-        /* Emoji uly ölçegde çyzylýar, kiçi şrift ulaldylanda bozulýar */
-        canvas.save()
-        canvas.translate(s.x * w, s.y * h)
-        when (s.anim) {
-            1 -> (1f + 0.15f * sin(dt / 200f)).let { canvas.scale(it, it) }
-            2 -> canvas.rotate(dt * 0.12f % 360f)
-            3 -> canvas.translate(0f, -abs(sin(dt / 250f)) * 0.5f * r)
-        }
-        paint.textSize = r * 1.7f
-        paint.textAlign = Paint.Align.CENTER
-        canvas.drawText(s.emoji, 0f, -(paint.ascent() + paint.descent()) / 2, paint)
-        canvas.restore()
-        return
-    }
-    val path = Path()
-    when (s.shape) {
-        0 -> {
+        val g = if (s.image.endsWith(".gif", true)) gif(s.image) else null
+        if (g != null) synchronized(g) {
+            g.movie.setTime((dt.toLong() % maxOf(1, g.movie.duration())).toInt())
+            g.frame.eraseColor(0)
+            g.movie.draw(Canvas(g.frame), 0f, 0f)
+            picture(canvas, g.frame)
+        } else sticker(s.image)?.let { picture(canvas, it) }
+    } else if (s.emoji.isNotEmpty()) {
+        /* Köne proýektlerdäki emojiler */
+        canvas.scale(1f / r, 1f / r)
+        p.textSize = r * 1.7f
+        p.textAlign = Paint.Align.CENTER
+        canvas.drawText(s.emoji, 0f, -(p.ascent() + p.descent()) / 2, p)
+    } else when (s.shape) {
+        0 -> canvas.drawPath(Path().apply {
             for (i in 0 until 10) {
                 val a = i * Math.PI / 5 - Math.PI / 2
                 val k = if (i % 2 == 0) 1f else 0.45f
                 val x = (cos(a) * k).toFloat()
                 val y = (sin(a) * k).toFloat()
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                if (i == 0) moveTo(x, y) else lineTo(x, y)
             }
-        }
-        1 -> {
-            path.moveTo(0f, 0.9f)
-            path.cubicTo(-1.5f, -0.1f, -0.7f, -1.2f, 0f, -0.4f)
-            path.cubicTo(0.7f, -1.2f, 1.5f, -0.1f, 0f, 0.9f)
-        }
-        2 -> path.addCircle(0f, 0f, 1f, Path.Direction.CW)
-        3 -> listOf(-1f to -0.3f, 0.1f to -0.3f, 0.1f to -0.8f, 1f to 0f, 0.1f to 0.8f, 0.1f to 0.3f, -1f to 0.3f)
-            .forEachIndexed { i, p -> if (i == 0) path.moveTo(p.first, p.second) else path.lineTo(p.first, p.second) }
-        else -> {
-            paint.strokeWidth = 0.14f
-            paint.strokeCap = Paint.Cap.ROUND
-            for (i in 0 until 6) {
-                canvas.drawLine(0f, 0f, 0f, -1f, paint)
-                canvas.drawLine(0f, -0.6f, 0.25f, -0.85f, paint)
-                canvas.drawLine(0f, -0.6f, -0.25f, -0.85f, paint)
+            close()
+        }, p)
+        1 -> canvas.drawPath(Path().apply {
+            moveTo(0f, 0.9f)
+            cubicTo(-1.5f, -0.1f, -0.7f, -1.2f, 0f, -0.4f)
+            cubicTo(0.7f, -1.2f, 1.5f, -0.1f, 0f, 0.9f)
+        }, p)
+        2 -> canvas.drawCircle(0f, 0f, 1f, p)
+        3 -> canvas.drawPath(poly(-1f, -0.3f, 0.1f, -0.3f, 0.1f, -0.8f, 1f, 0f, 0.1f, 0.8f, 0.1f, 0.3f, -1f, 0.3f), p)
+        4 -> {
+            p.strokeWidth = 0.14f
+            p.strokeCap = Paint.Cap.ROUND
+            repeat(6) {
+                canvas.drawLine(0f, 0f, 0f, -1f, p)
+                canvas.drawLine(0f, -0.6f, 0.25f, -0.85f, p)
+                canvas.drawLine(0f, -0.6f, -0.25f, -0.85f, p)
                 canvas.rotate(60f)
             }
         }
+        5 -> {
+            canvas.drawRoundRect(-0.9f, -0.1f, -0.5f, 0.9f, 0.1f, 0.1f, p)
+            canvas.drawPath(poly(-0.35f, -0.1f, 0.05f, -0.9f, 0.3f, -0.8f, 0.2f, -0.2f, 0.9f, -0.2f, 0.65f, 0.9f, -0.35f, 0.8f), p)
+        }
+        6 -> pill(canvas, "ABUNA", p, on)
+        7 -> {
+            canvas.rotate(sin(dt / 90f) * if (dt % 1600f < 700f) 18f else 0f)
+            canvas.drawPath(Path().apply {
+                moveTo(-0.85f, 0.55f); quadTo(-0.55f, 0.35f, -0.55f, -0.15f)
+                cubicTo(-0.55f, -1f, 0.55f, -1f, 0.55f, -0.15f)
+                quadTo(0.55f, 0.35f, 0.85f, 0.55f); close()
+            }, p)
+            canvas.drawCircle(0f, 0.75f, 0.18f, p)
+        }
+        8 -> {
+            canvas.drawCircle(0f, 0f, 1f, p)
+            p.color = on
+            canvas.drawPath(poly(-0.3f, -0.5f, 0.55f, 0f, -0.3f, 0.5f), p)
+        }
+        9 -> {
+            canvas.drawRoundRect(-1f, -0.7f, 1f, 0.5f, 0.35f, 0.35f, p)
+            canvas.drawPath(poly(-0.5f, 0.4f, -0.6f, 0.9f, 0f, 0.4f), p)
+            p.color = on
+            for (i in 0..2) if ((dt.toLong() / 300) % 4 >= i) canvas.drawCircle((i - 1) * 0.45f, -0.1f, 0.13f, p)
+        }
+        10 -> pill(canvas, s.label.ifBlank { "link" }, p, on)
+        11 -> {
+            p.strokeWidth = 0.14f
+            canvas.drawLine(-0.6f, 0f, 0.55f, -0.65f, p)
+            canvas.drawLine(-0.6f, 0f, 0.55f, 0.65f, p)
+            listOf(-0.6f to 0f, 0.55f to -0.65f, 0.55f to 0.65f).forEach { canvas.drawCircle(it.first, it.second, 0.3f, p) }
+        }
+        12 -> canvas.drawPath(poly(-1f, -0.1f, 1f, -0.85f, 0.45f, 0.85f, 0f, 0.3f, -0.3f, 0.7f, -0.3f, 0.15f), p)
+        13 -> {
+            canvas.drawRoundRect(-1f, -0.6f, 0.4f, 0.6f, 0.2f, 0.2f, p)
+            canvas.drawPath(poly(0.45f, 0f, 1f, -0.55f, 1f, 0.55f), p)
+        }
+        14 -> {
+            canvas.drawOval(-0.8f, 0.35f, -0.1f, 0.85f, p)
+            canvas.drawOval(0.2f, 0.15f, 0.9f, 0.65f, p)
+            canvas.drawRect(-0.28f, -0.7f, -0.1f, 0.6f, p)
+            canvas.drawRect(0.72f, -0.9f, 0.9f, 0.4f, p)
+            canvas.drawPath(poly(-0.28f, -0.7f, 0.9f, -0.9f, 0.9f, -0.6f, -0.28f, -0.4f), p)
+        }
+        15 -> {
+            canvas.scale(1f, 1f + 0.08f * sin(dt / 70f))
+            canvas.drawPath(Path().apply {
+                moveTo(0f, -1f); cubicTo(0.2f, -0.4f, 0.8f, -0.2f, 0.7f, 0.4f)
+                cubicTo(0.6f, 1.1f, -0.6f, 1.1f, -0.7f, 0.4f)
+                quadTo(-0.75f, 0f, -0.4f, -0.3f); quadTo(-0.3f, 0.1f, -0.1f, 0.1f)
+                cubicTo(-0.35f, -0.35f, -0.2f, -0.75f, 0f, -1f)
+            }, p)
+        }
+        else -> listOf(Triple(-0.2f, 0.15f, 0.75f), Triple(0.65f, -0.55f, 0.35f), Triple(0.6f, 0.65f, 0.25f))
+            .forEachIndexed { i, (x, y, size) ->
+                val k = size * (0.8f + 0.2f * sin(dt / 180f + i * 2f))
+                canvas.drawPath(Path().apply {
+                    moveTo(x, y - k); quadTo(x, y, x + k, y); quadTo(x, y, x, y + k)
+                    quadTo(x, y, x - k, y); quadTo(x, y, x, y - k)
+                }, p)
+            }
     }
-    path.close()
-    if (s.shape != 4) canvas.drawPath(path, paint)
     canvas.restore()
 }
