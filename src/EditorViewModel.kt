@@ -1,7 +1,6 @@
 package com.anadu.edit
 
 import android.app.Application
-import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -20,6 +19,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
+import java.io.File
 
 /* Trim wagtynda görkezilýän kadr we täze dowamlylyk */
 data class Trim(val id: Long, val uri: String, val image: Boolean, val ms: Long, val length: Long, val rotation: Int)
@@ -32,6 +32,8 @@ class EditorViewModel(app: Application, private val state: SavedStateHandle) : A
     var message by mutableStateOf<String?>(null)
     var ready by mutableStateOf(false); private set
     private var canSave = true
+    private val media = File(app.filesDir, "media")
+    private val opened = System.currentTimeMillis()
     val current get() = projects.find { it.id == openId }
 
     val player = ExoPlayer.Builder(app).build().apply {
@@ -51,6 +53,7 @@ class EditorViewModel(app: Application, private val state: SavedStateHandle) : A
                 canSave = false
                 message = "Proýektleri okap bolmady"
             }
+            if (canSave) withContext(Dispatchers.IO) { cleanMedia(projects) }
             ready = true
             preview()
             repair()
@@ -113,16 +116,40 @@ class EditorViewModel(app: Application, private val state: SavedStateHandle) : A
 
     private fun readClip(uri: Uri): Clip? = try {
         val cr = getApplication<Application>().contentResolver
-        cr.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         val name = cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
         val type = cr.getType(uri).orEmpty()
-        if (type.startsWith("image/")) Clip(uri.toString(), name ?: "Surat", 30_000, endMs = 3000, mime = type)
+        val file = copyMedia(uri, name)
+        val local = Uri.fromFile(file).toString()
+        if (type.startsWith("image/")) Clip(local, name ?: "Surat", 30_000, endMs = 3000, mime = type)
         else {
-            val d = duration(uri)
-            if (d > 0) Clip(uri.toString(), name ?: "Wideo", d) else null
+            val d = duration(Uri.fromFile(file))
+            if (d > 0) Clip(local, name ?: "Wideo", d) else { file.delete(); null }
         }
     } catch (e: Exception) { null }
+
+    /* Asyl faýl pozulsa hem proýekt işlär ýaly nusgasy saklanýar */
+    private fun copyMedia(uri: Uri, name: String?): File {
+        media.mkdirs()
+        val ext = name?.substringAfterLast('.', "").orEmpty()
+        val file = File(media, UUID.randomUUID().toString() + if (ext.isEmpty()) "" else ".$ext")
+        try {
+            getApplication<Application>().contentResolver.openInputStream(uri)!!.use { input ->
+                file.outputStream().use { input.copyTo(it) }
+            }
+        } catch (e: Exception) {
+            file.delete()
+            throw e
+        }
+        return file
+    }
+
+    /* Hiç bir proýektde ulanylmaýan nusgalary pozýar */
+    private fun cleanMedia(list: List<Project>) {
+        val used = list.flatMap { p -> p.clips.map { it.uri } + p.musics.map { it.uri } }
+            .mapNotNull { Uri.parse(it).lastPathSegment }.toSet()
+        media.listFiles()?.forEach { if (it.name !in used && it.lastModified() < opened) it.delete() }
+    }
 
     /* 1-nji tapgyrda saklanan klipleriň dowamlylygyny dolduryar */
     private fun repair() {
