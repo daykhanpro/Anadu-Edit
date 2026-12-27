@@ -352,12 +352,28 @@ fun Editor(vm: EditorViewModel, project: Project) {
                 }
             }
         }
+        /* Timeline-y ulaltmak: preview-yň sag aşak burçunda, + ýokarda, − aşakda */
+        val stage: @Composable (Modifier) -> Unit = { area ->
+            Box(area) {
+                preview(Modifier.fillMaxSize())
+                if (!full && !editing && sheetHeight == 0) Column(Modifier.align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 16.dp).background(Color(0xCC232327), RoundedCornerShape(10.dp))) {
+                    listOf("+" to 1.4f, "−" to 0.7f).forEach { (sign, k) ->
+                        Box(Modifier.size(44.dp).clickable(onClickLabel = if (k > 1) "Ulalt" else "Kiçelt") {
+                            zoom = (zoom * k).coerceIn(6f, 96f)
+                        }, Alignment.Center) {
+                            Text(sign, color = Color.White, style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
+                }
+            }
+        }
         val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         if (landscape && !full) Row(Modifier.fillMaxWidth().weight(1f)) {
-            preview(Modifier.weight(1f).fillMaxHeight())
+            stage(Modifier.weight(1f).fillMaxHeight())
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { controls() }
         } else {
-            preview(Modifier.fillMaxWidth().weight(1f))
+            stage(Modifier.fillMaxWidth().weight(1f))
             if (!full || shown) controls()
         }
     }
