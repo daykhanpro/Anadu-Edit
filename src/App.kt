@@ -65,7 +65,9 @@ fun App(vm: EditorViewModel) = MaterialTheme(Studio) {
     var intro by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) { if (intro) { delay(2100); intro = false } }
 
-    Box(Modifier.fillMaxSize().background(Ink)) {
+    /* Ähli ýazgylar we ikonlar ak reňkde */
+    Surface(Modifier.fillMaxSize(), color = Ink, contentColor = Color.White) {
+    Box(Modifier.fillMaxSize()) {
         if (!vm.ready || intro) Splash { intro = false }
         else vm.current?.let { Editor(vm, it) } ?: Home(vm)
         if (vm.loading) Box(Modifier.fillMaxSize().background(Color(0x99000000))
@@ -77,6 +79,7 @@ fun App(vm: EditorViewModel) = MaterialTheme(Studio) {
         }
         /* Ýokarda: aşakdaky gurallary ýapmaýar */
         SnackbarHost(snack, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 52.dp))
+    }
     }
 }
 
