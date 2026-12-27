@@ -271,7 +271,7 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
                 val begin = item.begin
                 val prevEnd = placed.getOrNull(i - 1)?.let { it.begin + if (it.music.loop) 500L else it.length } ?: 0L
                 val nextBegin = placed.getOrNull(i + 1)?.begin ?: total
-                Lane(if (voice) Color(0xFF2F6B3A) else Color(0xFF23566B), "\u266a " + m.name, dp(begin), dp(item.length), Triple(item, prevEnd to nextBegin, zoom),
+                Lane(if (voice) Color(0xFF2F6B3A) else Color(0xFF23566B), "\u266a ${(m.volume * 100).toInt()}%" + (if (m.loop) " \uD83D\uDD01 " else " ") + m.name, dp(begin), dp(item.length), Triple(item, prevEnd to nextBegin, zoom),
                     { vm.selected = m.id }, vm.selected == m.id, scroll, { a, b ->
                     val end = m.from + item.length
                     vm.setMusic(m.id,
@@ -283,7 +283,7 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
                             val most = minOf(m.durationMs, m.from + nextBegin - begin)
                             m.copy(start = begin, to = (end + ms(b)).coerceIn(m.from + 500, maxOf(m.from + 500, most)))
                         })
-                })
+                }) { Wave(m, item.length) }
             } } }
             }
         }
@@ -369,11 +369,31 @@ private fun Bar(
 
 /* change(a, b): ikisi hem 0 däl bolsa süýşürmek, bolmasa bir gyrasy */
 @Composable
-private fun Lane(tint: Color, label: String, x: Dp, width: Dp, stamp: Any, open: () -> Unit, selected: Boolean, scroll: ScrollState, change: (Float, Float) -> Unit) {
+private fun Lane(tint: Color, label: String, x: Dp, width: Dp, stamp: Any, open: () -> Unit, selected: Boolean, scroll: ScrollState, change: (Float, Float) -> Unit, behind: @Composable () -> Unit = {}) {
         Bar(x, width, selected, true, { open() }, { change(it, it) }, { change(it, 0f) }, { change(0f, it) }, stamp, scroll, tint) {
+            behind()
             Text(label, Modifier.align(Alignment.CenterStart).padding(horizontal = 16.dp), maxLines = 1,
                 style = MaterialTheme.typography.labelSmall)
         }
+}
+
+@Composable
+private fun Wave(m: com.anadu.edit.data.Music, length: Long) {
+    val context = LocalContext.current
+    val peaks by produceState(FloatArray(0), m.uri) { value = com.anadu.edit.wave(context, m.uri, m.durationMs) }
+    val span = (m.to - m.from).coerceAtLeast(1)
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        if (peaks.isEmpty() || length <= 0) return@Canvas
+        val step = 3.dp.toPx()
+        var x = 0f
+        while (x < size.width) {
+            val at = m.from + (x / size.width * length).toLong() % span
+            val h = peaks[(at / com.anadu.edit.WAVE_STEP).toInt().coerceIn(0, peaks.lastIndex)] * size.height * 0.9f
+            drawRect(Color(0x66FFFFFF), androidx.compose.ui.geometry.Offset(x, (size.height - h) / 2),
+                androidx.compose.ui.geometry.Size(step * 0.6f, h))
+            x += step
+        }
+    }
 }
 
 /* Diňe ekranda görünýän kadrlar ýüklenýär */
