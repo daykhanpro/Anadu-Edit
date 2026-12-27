@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -49,12 +50,19 @@ internal fun Swatches(list: List<Int>, selected: Int, more: (() -> Unit)? = null
         list.forEach { c ->
             val outline = MaterialTheme.colorScheme.run { if (c == selected) primary else outlineVariant }
             /* Basylyan yer 48dp, gorunyan tegelek 36dp */
-            val name = if (c == 0) "Reňksiz" else colorNames.getOrElse(colors.indexOf(c)) { "Reňk" }
+            val name = if (c == GLASS) "Aýna fon" else if (c == 0) "Reňksiz" else colorNames.getOrElse(colors.indexOf(c)) { "Reňk" }
             Box(Modifier.size(48.dp).clickable { onSelect(c) }
                 .semantics { contentDescription = name; this.selected = c == selected }, Alignment.Center) {
                 Box(Modifier.size(36.dp).background(Color(c), CircleShape)
                     .border(if (c == selected) 2.dp else 1.dp, outline, CircleShape), Alignment.Center) {
                     if (c == 0) Text("Ø")
+                    if (c == GLASS) Canvas(Modifier.matchParentSize().clip(CircleShape)) {
+                        for (k in -3..3) {
+                            val x = k * size.width / 4
+                            drawLine(Color(0x99FFFFFF), androidx.compose.ui.geometry.Offset(x, size.height),
+                                androidx.compose.ui.geometry.Offset(x + size.width, 0f), 2f)
+                        }
+                    }
                 }
             }
         }
@@ -64,7 +72,11 @@ internal fun Swatches(list: List<Int>, selected: Int, more: (() -> Unit)? = null
     }
 
 private val fontLabels = listOf("Adaty", "Serif", "Mono", "Golýazma", "Dar", "Erkin", "Mono serif", "Kiçi baş harp")
-private val animLabels = listOf("Ýok", "Ýuwaş", "Tolkun", "Böküş", "Maşynka", "Ulalyp", "Gapdaldan", "Aşakdan")
+private val animLabels = listOf("Ýok", "Ýuwaş", "Tolkun", "Böküş", "Maşynka", "Ulalyp", "Gapdaldan", "Aşakdan",
+    "Sallanma", "Urgy", "Ýokardan", "Aýlanyp", "Titreme", "Ýanyp-sön", "Sagdan")
+
+private val GLASS = 0x80000000.toInt()
+private val rates = listOf(0.5f, 1f, 1.5f, 2f, 3f)
 
 /* Taýýar stil: harp, fon, kontur, kölege, tegelek */
 private class Style(val color: Int, val bg: Int, val outline: Int, val shadow: Boolean, val round: Boolean)
@@ -181,16 +193,22 @@ fun TextDialog(vm: EditorViewModel, t: TextItem, total: Long) {
                             Chips(listOf("Harp", "Fon", "Kontur"), part) { part = it; custom = false }
                             val color = when (part) { 0 -> t.color; 1 -> t.bg; else -> t.outline }
                             fun paint(c: Int) = set(when (part) { 0 -> t.copy(color = c); 1 -> t.copy(bg = c); else -> t.copy(outline = c) })
-                            Swatches(if (part == 0) colors else listOf(0) + colors, color, { custom = !custom }) { custom = false; paint(it) }
+                            Swatches(when (part) { 0 -> colors; 1 -> listOf(0, GLASS) + colors; else -> listOf(0) + colors }, color,
+                                { custom = !custom }) {
+                                custom = false
+                                if (part == 1 && it != 0) set(t.copy(bg = it, round = true)) else paint(it)
+                            }
                             if (custom) key(part) { Mixer(color) { paint(it) } }
                             FilterChip(t.shadow, { set(t.copy(shadow = !t.shadow)) }, { Text("Kölege") })
                             Param("Ölçeg", "${(t.size / 0.08f * 100).toInt()}%", t.size, 0.04f..0.18f) { set(t.copy(size = it)) }
-                            Param("Aýdyňlyk", "${(t.opacity * 100).toInt()}%", t.opacity, 0.1f..1f) { set(t.copy(opacity = it)) }
                         }
                         1 -> Grid(6) { i -> Sample(t.copy(font = i, anim = 0), t.font == i, fontLabels[i]) { set(t.copy(font = i)) } }
                         else -> {
                             var clock by remember { mutableLongStateOf(0L) }
                             LaunchedEffect(Unit) { while (true) { clock = (clock + 50) % 2000; kotlinx.coroutines.delay(50) } }
+                            if (t.anim != 0) Chips(rates.map { "${it}x".replace(".0x", "x") }, rates.indexOf(t.animSpeed)) {
+                                set(t.copy(animSpeed = rates[it]))
+                            }
                             Grid(animLabels.size) { i -> Sample(t.copy(anim = i), t.anim == i, animLabels[i], clock) { set(t.copy(anim = i)) } }
                         }
                     }
