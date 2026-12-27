@@ -1,5 +1,15 @@
 package com.anadu.edit.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
@@ -95,11 +105,11 @@ fun FormatDialog(p: Project, close: () -> Unit, cancel: () -> Unit, set: (Int, B
     Sheet(
     onDismissRequest = cancel,
     changed = start != (p.format to p.fill),
-    title = { Text("Format") },
+    title = { Text("Wideo ölçegi") },
     text = {
         Column {
-            Head("Ekran gatnaşygy")
-            Chips(listOf("Asyl", "9:16", "16:9", "1:1", "4:5"), p.format) { set(it, p.fill) }
+            Head("Nirede paýlaşjak?")
+            FormatCards(p.format) { set(it, p.fill) }
             Head("Wideonyň ýerleşişi")
             Chips(listOf("Sygdyr (gara fon)", "Doldur (kes)"), if (p.fill) 1 else 0) { set(p.format, it == 1) }
         }
@@ -107,6 +117,46 @@ fun FormatDialog(p: Project, close: () -> Unit, cancel: () -> Unit, set: (Int, B
     confirmButton = { TextButton(close) { Text("Bolýar") } },
     dismissButton = { TextButton(cancel) { Text("Ýatyr") } })
 }
+
+/* id proýektde saklanýar (videoSize bilen deň), ratio = 0: wideonyň öz ölçegi */
+private class Frame(val id: Int, val name: String, val label: String, val ratio: Float)
+private val frames = listOf(
+    Frame(1, "TikTok · Reels", "9:16", 9f / 16),
+    Frame(2, "YouTube", "16:9", 16f / 9),
+    Frame(4, "Instagram post", "4:5", 4f / 5),
+    Frame(3, "Instagram kwadrat", "1:1", 1f),
+    Frame(5, "Instagram profil", "3:4", 3f / 4),
+    Frame(0, "Original", "öz ölçegi", 0f)
+)
+
+/* Her formatyň kiçi ekran görnüşi, ady we gatnaşygy */
+@Composable
+private fun FormatCards(selected: Int, onSelect: (Int) -> Unit) =
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        frames.forEach { f ->
+            val on = f.id == selected
+            val color = if (on) Accent else Color(0xFF9A9AA2)
+            Column(Modifier.width(84.dp).clip(RoundedCornerShape(10.dp)).background(Raised)
+                .border(1.5.dp, if (on) Accent else Color.Transparent, RoundedCornerShape(10.dp))
+                .selectable(on) { onSelect(f.id) }.padding(vertical = 8.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(56.dp), Alignment.Center) {
+                    val r = if (f.ratio > 0) f.ratio else 1f
+                    val w = if (r >= 1) 56.dp else 56.dp * r
+                    val h = if (r >= 1) 56.dp / r else 56.dp
+                    Box(Modifier.size(w, h).background(Color.Black, RoundedCornerShape(4.dp))
+                        .border(1.5.dp, color, RoundedCornerShape(4.dp)), Alignment.Center) {
+                        Icon(if (f.ratio > 0) Icons.Default.PlayArrow else Icons.Default.Movie, null,
+                            Modifier.size(16.dp), tint = color)
+                    }
+                }
+                Text(f.name, Modifier.padding(top = 6.dp).height(30.dp), color = Color.White, maxLines = 2,
+                    textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp))
+                Text(f.label, color = color, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
 
 /* Oýnat/saklat düwmesiniň içi */
 @Composable
