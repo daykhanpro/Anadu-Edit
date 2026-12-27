@@ -75,9 +75,10 @@ fun Editor(vm: EditorViewModel, project: Project) {
     var exporting by rememberSaveable { mutableStateOf(false) }
     if (exporting) ExportDialog(project) { exporting = false }
     var sound by rememberSaveable { mutableStateOf(false) }
+    var musicAt by rememberSaveable { mutableLongStateOf(0L) }
     var replaceId by rememberSaveable { mutableLongStateOf(0L) }
     val musicPicker = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) {
-        if (it != null) vm.importMusic(it, replaceId.takeIf { id -> id != 0L })
+        if (it != null) vm.importMusic(it, replaceId.takeIf { id -> id != 0L }, musicAt)
     }
     var recordAt by rememberSaveable { mutableLongStateOf(0L) }
     val microphone = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
@@ -91,7 +92,7 @@ fun Editor(vm: EditorViewModel, project: Project) {
         title = { Text("Ses ýazylýar…") },
         text = { Text("Mikrofona gürläň.") },
         confirmButton = { TextButton({ vm.stopRecording() }) { Text("Togtat") } })
-    fun pickMusic(replace: Long = 0L) { replaceId = replace; musicPicker.launch(arrayOf("audio/*")) }
+    fun pickMusic(replace: Long = 0L) { replaceId = replace; musicAt = vm.now(); musicPicker.launch(arrayOf("audio/*", "video/*")) }
     val selMusic = project.musics.find { it.id == vm.selected }
     if (sound) selMusic?.let { m ->
         MusicDialog(m, { sound = false }, { vm.setMusic(m.id, it) }, { vm.player.pause() }) { vm.keepSound = it; pickMusic(m.id) }
