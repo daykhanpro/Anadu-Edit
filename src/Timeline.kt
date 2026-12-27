@@ -148,8 +148,8 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
     val rows = maxOf(1, pack(p.texts, { it.start }, { it.end }).size) +
         maxOf(1, pack(p.stickers, { it.start }, { it.end }).size) + 1 +
         (if (p.musics.any { it.voice }) 1 else 0)
-    val needed = 88f + (if (p.clips.size > 1) 52f else 0f) + rows * 34f
-    val limit = maxOf(130f, LocalConfiguration.current.screenHeightDp * 0.36f)
+    val needed = 88f + (if (p.clips.size > 1) 52f else 0f) + rows * 48f
+    val limit = maxOf(130f, LocalConfiguration.current.screenHeightDp * 0.4f)
     val timelineHeight = needed.coerceIn(130f, limit).dp
     val prefs = LocalContext.current.getSharedPreferences("ui", Context.MODE_PRIVATE)
     var hint by remember { mutableStateOf(prefs.getBoolean("moveHint", true)) }
@@ -417,13 +417,13 @@ private fun Thumbs(c: Clip, zoom: Float, from: Float, view: Float) {
 
 @Composable
 private fun AddRow(label: String, width: Dp, onClick: () -> Unit) =
-    Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).width(maxOf(width, 120.dp)).height(30.dp).clip(RoundedCornerShape(6.dp))
+    Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).width(maxOf(width, 120.dp)).height(44.dp).clip(RoundedCornerShape(6.dp))
         .background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick), Alignment.CenterStart) {
         Text(label, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.labelSmall)
     }
 
 @Composable
-private fun Track(content: @Composable () -> Unit) = Box(Modifier.fillMaxWidth().height(30.dp)) { content() }
+private fun Track(content: @Composable () -> Unit) = Box(Modifier.fillMaxWidth().height(44.dp)) { content() }
 
 /* Wagty çakyşmaýanlar bir setirde durýar */
 private fun <T> pack(items: List<T>, start: (T) -> Long, end: (T) -> Long): List<List<T>> {
