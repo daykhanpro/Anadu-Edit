@@ -74,9 +74,23 @@ private fun <T> JSONArray?.items(f: (JSONObject) -> T): List<T> =
 class ProjectStore(context: Context) {
     private val file = AtomicFile(File(context.filesDir, "projects.json"))
 
-    fun load(): List<Project> {
-        if (!file.baseFile.exists()) return emptyList()
-        val a = JSONArray(file.readFully().decodeToString())
+    private val backup = AtomicFile(File(context.filesDir, "projects.backup.json"))
+
+    /* Esasy faýl okalmasa, ätiýaçlyk nusgadan dikeldilýär */
+    fun load(): List<Project> = try {
+        val bytes = file.readFully()
+        parse(bytes).also { runCatching { write(backup, bytes) } }
+    } catch (e: Exception) {
+        val bytes = try { backup.readFully() } catch (none: java.io.FileNotFoundException) {
+            /* Ilkinji açylyş: iki faýl hem ýok */
+            if (e is java.io.FileNotFoundException) null else throw e
+        }
+        if (bytes == null) emptyList()
+        else parse(bytes).also { runCatching { write(file, bytes) } }
+    }
+
+    private fun parse(bytes: ByteArray): List<Project> {
+        val a = JSONArray(bytes.decodeToString())
         return List(a.length()) { i ->
             val p = a.getJSONObject(i)
             val c = p.getJSONArray("clips")
@@ -131,12 +145,18 @@ class ProjectStore(context: Context) {
             }
             a.put(JSONObject().put("format", p.format).put("fill", p.fill).put("stickers", stickers).put("musics", musics).put("upd", p.updated).put("id", p.id).put("name", p.name).put("clips", c).put("texts", texts))
         }
-        val out = file.startWrite()
+        val bytes = a.toString().toByteArray()
+        write(file, bytes)
+        runCatching { write(backup, bytes) }
+    }
+
+    private fun write(target: AtomicFile, bytes: ByteArray) {
+        val out = target.startWrite()
         try {
-            out.write(a.toString().toByteArray())
-            file.finishWrite(out)
+            out.write(bytes)
+            target.finishWrite(out)
         } catch (e: Exception) {
-            file.failWrite(out)
+            target.failWrite(out)
             throw e
         }
     }
