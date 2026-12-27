@@ -76,7 +76,7 @@ private val animLabels = listOf("Ýok", "Ýuwaş", "Tolkun", "Böküş", "Maşyn
     "Sallanma", "Urgy", "Ýokardan", "Aýlanyp", "Titreme", "Ýanyp-sön", "Sagdan")
 
 private val GLASS = 0x80000000.toInt()
-private val rates = listOf(0.5f, 1f, 1.5f, 2f, 3f)
+internal val rates = listOf(0.5f, 1f, 1.5f, 2f, 3f)
 
 /* Taýýar stil: harp, fon, kontur, kölege, tegelek */
 private class Style(val color: Int, val bg: Int, val outline: Int, val shadow: Boolean, val round: Boolean)
