@@ -12,6 +12,29 @@ import kotlin.math.sin
 
 val stickerNames = listOf("Ýyldyz", "Ýürek", "Tegelek", "Ok", "Gar")
 
+/* Kadryň görnüşini kesgitleýär: deň bolsa täzeden çyzmak gerek däl.
+   drawScene ýa-da drawTexts üýtgese, muny hem üýtgediň */
+fun sceneKey(project: Project, ms: Long): List<Any> {
+    val key = mutableListOf<Any>()
+    var boundary = 0L
+    project.clips.forEachIndexed { i, c ->
+        boundary += c.lengthMs
+        if (c.transition == 0 || i == project.clips.lastIndex) return@forEachIndexed
+        val half = minOf(c.transitionMs / 2, c.lengthMs / 2, project.clips[i + 1].lengthMs / 2)
+        val d = abs(ms - boundary)
+        if (d < half) { key += i; key += d }
+    }
+    project.stickers.filter { ms >= it.start && ms < it.end }.forEach { key += it.id }
+    project.texts.filter { ms >= it.start && ms < it.end }.forEach { t ->
+        val dt = ms - t.start
+        key += t.id
+        key.add(t.words.map { dt >= it.from && dt < it.to })
+        if (t.anim == 1) key += (minOf(dt, t.end - ms) / 400f).coerceIn(0f, 1f)
+        if (t.anim == 2 || t.anim == 3) key += ms
+    }
+    return key
+}
+
 /* Preview we export: geçiş, stiker, tekst */
 fun drawScene(canvas: Canvas, w: Int, h: Int, project: Project, ms: Long) {
     var boundary = 0L
