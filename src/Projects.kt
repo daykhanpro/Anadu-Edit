@@ -30,7 +30,9 @@ data class TextItem(
     val id: Long, val text: String, val start: Long, val end: Long,
     val color: Int = -1, val bg: Int = 0, val font: Int = 0, val anim: Int = 0,
     val y: Float = 0.8f, val size: Float = 0.08f, val words: List<Span> = emptyList(), val x: Float = 0.5f,
-    val outline: Int = 0, val shadow: Boolean = false
+    val outline: Int = 0, val shadow: Boolean = false,
+    /* align: 0 çep, 1 merkez, 2 sag */
+    val align: Int = 1, val spacing: Float = 0f, val opacity: Float = 1f, val rotation: Float = 0f, val round: Boolean = false
 )
 data class Music(
     val uri: String, val name: String, val durationMs: Long,
@@ -116,7 +118,8 @@ class ProjectStore(context: Context) {
                 TextItem(t.getLong("id"), t.getString("text"), t.getLong("start"), t.getLong("end"),
                     t.getInt("color"), t.getInt("bg"), t.getInt("font"), t.getInt("anim"),
                     t.getDouble("y").toFloat(), t.getDouble("size").toFloat(),
-                    t.optJSONArray("words").items { w -> Span(w.getLong("from"), w.getLong("to")) }, t.optDouble("x", 0.5).toFloat(), t.optInt("ol"), t.optBoolean("sh"))
+                    t.optJSONArray("words").items { w -> Span(w.getLong("from"), w.getLong("to")) }, t.optDouble("x", 0.5).toFloat(), t.optInt("ol"), t.optBoolean("sh"),
+                    t.optInt("al", 1), t.optDouble("sp", 0.0).toFloat(), t.optDouble("op", 1.0).toFloat(), t.optDouble("rt", 0.0).toFloat(), t.optBoolean("rd"))
             }, (p.optJSONArray("musics") ?: JSONArray().apply { p.optJSONObject("music")?.let { put(it) } }).items { m ->
                 Music(m.getString("uri"), m.getString("name"), m.getLong("dur"), m.getLong("from"), m.getLong("to"),
                     m.getDouble("volume").toFloat(), m.getLong("fadeIn"), m.getLong("fadeOut"), m.optLong("at"),
@@ -142,7 +145,8 @@ class ProjectStore(context: Context) {
                 t.words.forEach { words.put(JSONObject().put("from", it.from).put("to", it.to)) }
                 texts.put(JSONObject().put("id", t.id).put("text", t.text).put("start", t.start).put("end", t.end)
                     .put("color", t.color).put("bg", t.bg).put("font", t.font).put("anim", t.anim)
-                    .put("y", t.y.toDouble()).put("size", t.size.toDouble()).put("words", words).put("x", t.x.toDouble()).put("ol", t.outline).put("sh", t.shadow))
+                    .put("y", t.y.toDouble()).put("size", t.size.toDouble()).put("words", words).put("x", t.x.toDouble()).put("ol", t.outline).put("sh", t.shadow)
+                    .put("al", t.align).put("sp", t.spacing.toDouble()).put("op", t.opacity.toDouble()).put("rt", t.rotation.toDouble()).put("rd", t.round))
             }
             val musics = JSONArray()
             p.musics.forEach {
