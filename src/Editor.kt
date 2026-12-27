@@ -48,11 +48,12 @@ private fun Tool(icon: ImageVector, label: String, enabled: Boolean = true, onCl
     IconButton(onClick, Modifier.size(48.dp), enabled = enabled) { Icon(icon, label, Modifier.size(22.dp)) }
 
 @Composable
-private fun Action(icon: ImageVector, label: String, enabled: Boolean = true, modifier: Modifier = Modifier.width(62.dp), onClick: () -> Unit) =
+private fun Action(icon: ImageVector, label: String, enabled: Boolean = true, modifier: Modifier = Modifier.width(62.dp), tint: Color = Color.Unspecified, onClick: () -> Unit) =
     Column(modifier.clickable(enabled = enabled, onClick = onClick).heightIn(min = 48.dp)
         .alpha(if (enabled) 1f else 0.35f), Arrangement.Center, Alignment.CenterHorizontally) {
-        Icon(icon, null, Modifier.size(22.dp))
-        Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+        val c = if (tint == Color.Unspecified) LocalContentColor.current else tint
+        Icon(icon, null, Modifier.size(22.dp), tint = c)
+        Text(label, maxLines = 1, color = c, style = MaterialTheme.typography.labelSmall)
     }
 
 @Composable
@@ -111,7 +112,8 @@ fun Editor(vm: EditorViewModel, project: Project) {
                         Slider(length, { length = it }, valueRange = 200f..2000f,
                             onValueChangeFinished = { vm.setTransition(transitionFor, c.transition, length.toLong()) })
                         TextButton({ if (playing) vm.player.pause() else vm.playTransition(transitionFor) }) {
-                            Text(if (playing) "⏸ Saklat" else "▶ Synap gör")
+                            Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null)
+                            Text(if (playing) "  Saklat" else "  Synap gör")
                         }
                     }
                     TextButton({ vm.setTransition(transitionFor, c.transition, c.transitionMs, all = true) }) { Text("Hemme kliplere goý") }
@@ -184,13 +186,15 @@ fun Editor(vm: EditorViewModel, project: Project) {
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Icon(Icons.Default.Edit, "Adyny üýtget", Modifier.padding(start = 4.dp).size(16.dp))
             }
-            TextButton({ vm.beginChange(); format = true }) { Text("Format: " + listOf("Asyl", "9:16", "16:9", "1:1", "4:5")[project.format], maxLines = 1) }
+            TextButton({ vm.beginChange(); format = true }) { Text(listOf("Asyl", "9:16", "16:9", "1:1", "4:5")[project.format], maxLines = 1) }
             Button({ vm.stopRecording(); vm.player.pause(); exporting = true }, Modifier.height(48.dp).padding(end = 8.dp),
                 enabled = clip != null, shape = RoundedCornerShape(6.dp),
                 contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Eksport") }
         }
         if (clip == null) {
             Column(Modifier.fillMaxWidth().weight(1f), Arrangement.Center, Alignment.CenterHorizontally) {
+                Text("Başlamak üçin wideo ýa surat goşuň", Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.titleMedium)
                 Button({ picker.launch(arrayOf("video/*", "image/*")) }, shape = RoundedCornerShape(10.dp)) {
                     Icon(Icons.Default.Add, null); Text("  Wideo ýa surat goş")
                 }
@@ -271,7 +275,7 @@ fun Editor(vm: EditorViewModel, project: Project) {
                         vm.setMusic(selMusic.id, selMusic.copy(loop = !selMusic.loop))
                     }
                     Action(Icons.Default.SwapHoriz, "Çalyş", modifier = Modifier.weight(1f)) { vm.keepSound = null; pickMusic(selMusic.id) }
-                    Action(Icons.Default.Delete, "Poz", modifier = Modifier.weight(1f)) { vm.setMusic(selMusic.id, null); vm.selected = null }
+                    Action(Icons.Default.Delete, "Poz", modifier = Modifier.weight(1f), tint = Color(0xFFFF6B6B)) { vm.setMusic(selMusic.id, null); vm.selected = null }
                 } else if (selText != null || selSticker != null) Row(Modifier.fillMaxWidth()) {
                     Action(Icons.AutoMirrored.Filled.ArrowBack, "Yza", modifier = Modifier.weight(1f)) { vm.selected = null }
                     Action(Icons.Default.Edit, "Üýtget", modifier = Modifier.weight(1f)) { if (selText != null) vm.draft = selText else vm.sticker = selSticker }
@@ -281,7 +285,7 @@ fun Editor(vm: EditorViewModel, project: Project) {
                         selSticker?.let { vm.saveSticker(it.copy(id = id, x = (it.x + 0.1f).coerceAtMost(1f))) }
                         vm.selected = id
                     }
-                    Action(Icons.Default.Delete, "Poz", modifier = Modifier.weight(1f)) {
+                    Action(Icons.Default.Delete, "Poz", modifier = Modifier.weight(1f), tint = Color(0xFFFF6B6B)) {
                         selText?.let { vm.deleteText(it.id) }
                         selSticker?.let { vm.deleteSticker(it.id) }
                         vm.selected = null
@@ -290,15 +294,25 @@ fun Editor(vm: EditorViewModel, project: Project) {
                     /* Iki bölüm: täze zat goşmak we saýlanan klip */
                     Row(Modifier.fillMaxWidth(), Arrangement.Center) {
                         listOf("Goşmak", "Klip").forEachIndexed { i, name ->
-                            Text(name, Modifier.clickable { tab = i }.padding(horizontal = 24.dp, vertical = 8.dp),
-                                color = if (tab == i) Accent else Color(0xFF9A9AA2),
-                                style = MaterialTheme.typography.labelLarge)
+                            Box(Modifier.weight(1f).height(48.dp).padding(horizontal = 4.dp, vertical = 4.dp)
+                                .background(if (tab == i) Color(0xFF232327) else Color.Transparent, RoundedCornerShape(8.dp))
+                                .clickable { tab = i }, Alignment.Center) {
+                                Text(name, color = if (tab == i) Accent else Color(0xFF9A9AA2),
+                                    style = MaterialTheme.typography.titleSmall)
+                            }
                         }
                     }
+                    /* 11: öçük düwmeleriň sebäbi */
+                    if (tab == 1 && project.clips.getOrNull(current)?.isImage == true)
+                        Text("Surat klipinde ses we tizlik ýok", Modifier.align(Alignment.CenterHorizontally),
+                            color = Color(0xFF9A9AA2), style = MaterialTheme.typography.labelSmall)
                     key(tab) {
                     val bar = rememberScrollState()
-                    Box {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(bar)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(20.dp), Alignment.Center) {
+                        if (bar.canScrollBackward) Text("‹", color = Accent, style = MaterialTheme.typography.titleLarge)
+                    }
+                    Row(Modifier.weight(1f).horizontalScroll(bar)) {
                         val item = Modifier.width(72.dp).heightIn(min = 56.dp)
                         val video = project.clips.getOrNull(current)?.isImage != true
                         if (tab == 0) {
@@ -329,14 +343,13 @@ fun Editor(vm: EditorViewModel, project: Project) {
                             Action(Icons.Default.CropRotate, "Öwür", modifier = item) { vm.player.pause(); settingsClip = current; settings = 2 }
                             Action(Icons.Default.Animation, "Geçiş", current < project.clips.lastIndex, modifier = item) { vm.beginChange(); transitionFor = current }
                             Action(Icons.Default.ContentCopy, "Nusgala", modifier = item) { vm.duplicate(current) }
-                            Action(Icons.Default.Delete, "Poz", modifier = item) { vm.removeClip(current) }
+                            Action(Icons.Default.Delete, "Poz", modifier = item, tint = Color(0xFFFF6B6B)) { vm.removeClip(current) }
                             Action(Icons.Default.VolumeOff, if (project.muted) "Ses aç" else "Dymdyr", modifier = item) { vm.toggleMute() }
                         }
                     }
-                    /* Gapdalda ýene düwme barlygyny görkezýär */
-                    val arrow = Modifier.background(Ink.copy(alpha = 0.85f)).padding(horizontal = 6.dp, vertical = 14.dp)
-                    if (bar.canScrollBackward) Text("‹", Modifier.align(Alignment.CenterStart).then(arrow), color = Accent, style = MaterialTheme.typography.titleLarge)
-                    if (bar.canScrollForward) Text("›", Modifier.align(Alignment.CenterEnd).then(arrow), color = Accent, style = MaterialTheme.typography.titleLarge)
+                    Box(Modifier.width(20.dp), Alignment.Center) {
+                        if (bar.canScrollForward) Text("›", color = Accent, style = MaterialTheme.typography.titleLarge)
+                    }
                     } }
                 }
             }
