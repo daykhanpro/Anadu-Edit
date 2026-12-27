@@ -254,7 +254,8 @@ fun Editor(vm: EditorViewModel, project: Project) {
                     valueRange = 0f..total.toFloat(), onValueChangeFinished = { drag = null })
                 return@controls
             }
-            Timeline(vm, project, zoom, current, before + position, { pickMusic() }, { vm.beginChange(); transitionFor = it }) { zoom = it }
+            Timeline(vm, project, zoom, current, before + position, { pickMusic() }, { vm.beginChange(); transitionFor = it },
+                { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) }, playing) { zoom = it }
             val selText = project.texts.find { it.id == vm.selected }
             val selSticker = project.stickers.find { it.id == vm.selected }
             /* Gurallaryn hemme gornusi ucin birmenzes beyiklik: preview bokenok */
@@ -322,7 +323,6 @@ fun Editor(vm: EditorViewModel, project: Project) {
                         val item = Modifier.width(72.dp).heightIn(min = 56.dp)
                         val video = project.clips.getOrNull(current)?.isImage != true
                         if (tab == 0) {
-                            Action(Icons.Default.Add, "Wideo", modifier = item) { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) }
                             Action(Icons.Default.AspectRatio, "Ölçeg", modifier = item) { vm.beginChange(); format = true }
                             Action(Icons.Default.TextFields, "Tekst", modifier = item) {
                                 val at = before + position
