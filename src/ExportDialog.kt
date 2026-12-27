@@ -59,7 +59,7 @@ fun ExportDialog(project: com.anadu.edit.data.Project, vm: ExportViewModel = vie
                     }
                     is ExportState.Running -> {
                         LinearProgressIndicator(progress = { state.percent / 100f }, modifier = Modifier.fillMaxWidth())
-                        Text("${state.percent}% — programmadan çykman")
+                        Text("${state.percent}% — programmany doly ýapmaň")
                         if (state.percent >= 5) {
                             val left = (android.os.SystemClock.elapsedRealtime() - started) *
                                 (100 - state.percent) / state.percent / 1000
