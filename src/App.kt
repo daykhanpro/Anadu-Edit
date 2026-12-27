@@ -131,7 +131,7 @@ private fun Home(vm: EditorViewModel) {
                             DropdownMenu(menu, { menu = false }) {
                                 DropdownMenuItem({ Text("Adyny üýtget") }, { menu = false; renameId = p.id })
                                 DropdownMenuItem({ Text("Nusgasyny al") }, { menu = false; vm.copyProject(p.id) })
-                                DropdownMenuItem({ Text("Poz") }, { menu = false; deleteId = p.id })
+                                DropdownMenuItem({ Text("Poz", color = Color(0xFFFF6B6B)) }, { menu = false; deleteId = p.id })
                             }
                         }
                     },
@@ -148,7 +148,7 @@ private fun Home(vm: EditorViewModel) {
         Sheet(
             onDismissRequest = { deleteId = null },
             title = { Text("\"${p.name}\" pozulsynmy?") },
-            confirmButton = { TextButton({ vm.delete(p.id); deleteId = null }) { Text("Poz") } },
+            confirmButton = { TextButton({ vm.delete(p.id); deleteId = null }) { Text("Poz", color = Color(0xFFFF6B6B)) } },
             dismissButton = { TextButton({ deleteId = null }) { Text("Ýatyr") } })
     }
 }
