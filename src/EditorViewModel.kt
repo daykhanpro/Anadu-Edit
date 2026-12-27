@@ -276,6 +276,8 @@ class EditorViewModel(app: Application, private val state: SavedStateHandle) : A
         else if (page == 0) it.copy(volume = c.volume, fadeIn = c.fadeIn, fadeOut = c.fadeOut)
         else it.copy(speed = c.speed)
     })
+    /* Ähli klipleriň sesi: aýratyn sazlamalar saklanýar */
+    fun toggleMute() { current?.let { commit(it.copy(muted = !it.muted)) } }
     fun setFormat(format: Int, fill: Boolean) { current?.let { commit(it.copy(format = format, fill = fill)) } }
 
     /* m == null: aydym pozulyar */
@@ -304,7 +306,7 @@ class EditorViewModel(app: Application, private val state: SavedStateHandle) : A
             var music = Music(clip.uri, clip.name, clip.durationMs, start = start)
             if (old != null) {
                 val from = keepSound?.takeIf { it.id == old.id } ?: old
-                music = music.copy(id = old.id, volume = from.volume, fadeIn = from.fadeIn, fadeOut = from.fadeOut, voice = old.voice, loop = old.loop)
+                music = music.copy(id = old.id, volume = from.volume, fadeIn = from.fadeIn, fadeOut = from.fadeOut, voice = old.voice, loop = old.loop, duck = old.duck)
             }
             val changed = p.copy(musics = p.musics.filterNot { it.id == replace } + music)
             /* Täze saz başga sazy wideodan daşary süýşürmeli däl */
@@ -332,7 +334,7 @@ class EditorViewModel(app: Application, private val state: SavedStateHandle) : A
             val c = p?.clips?.getOrNull(player.currentMediaItemIndex)?.let { s -> clipDraft?.takeIf { it.id == s.id } ?: s }
             if (c != null) {
                 if (player.playbackParameters.speed != c.speed) player.setPlaybackSpeed(c.speed)
-                player.volume = if (recording) 0f else c.gain((player.currentPosition / c.speed).toLong())
+                player.volume = if (recording || p?.muted == true) 0f else c.gain((player.currentPosition / c.speed).toLong())
             }
             val at = p?.let {
                 it.clips.take(player.currentMediaItemIndex).sumOf { clip -> clip.lengthMs } +
@@ -356,7 +358,8 @@ class EditorViewModel(app: Application, private val state: SavedStateHandle) : A
                 if (next != null && m != null && player.isPlaying && !recording && inside >= 0) {
                     val position = if (m.loop) inside % (m.to - m.from).coerceAtLeast(1) else inside
                     if (kotlin.math.abs(audio.currentPosition - position) > 300) audio.seekTo(position)
-                    audio.volume = m.gain(inside, next.length)
+                    audio.volume = m.gain(inside, next.length) *
+                        (if (lane == 0 && m.duck) duckGain(p.placed(p.clips.sumOf { it.lengthMs }, true), at) else 1f)
                     audio.play()
                 } else audio.pause()
             }
