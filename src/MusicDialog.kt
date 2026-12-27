@@ -44,9 +44,10 @@ fun MusicDialog(music: Music, close: () -> Unit, save: (Music?) -> Unit, onListe
         text = {
             Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.45f).dp).verticalScroll(rememberScrollState())) {
                 TextButton({ if (!listening) onListen(); listening = !listening }) {
-                    Text(if (listening) "⏸ Saklat" else "▶ Diňle")
+                    PlayLabel(listening, "Diňle")
                 }
                 FilterChip(m.loop, { m = m.copy(loop = !m.loop) }, { Text("Gaýtala") })
+                Head("Kesmek")
                 Text("Kesmek: ${s(m.from)} – ${s(m.to)}")
                 RangeSlider(m.from.toFloat()..m.to.toFloat(), {
                     if (it.endInclusive - it.start >= 500) m = m.copy(from = it.start.toLong(), to = it.endInclusive.toLong())
@@ -55,9 +56,11 @@ fun MusicDialog(music: Music, close: () -> Unit, save: (Music?) -> Unit, onListe
                 fun heard() = if (listening) m.from + player.currentPosition else -1L
                 TimeStep("Başy", m.from, { heard().takeIf { it >= 0 } ?: m.from }) { m = m.copy(from = it.coerceIn(0, m.to - 500)) }
                 TimeStep("Soňy", m.to, { heard().takeIf { it >= 0 } ?: m.to }) { m = m.copy(to = it.coerceIn(m.from + 500, maxOf(m.from + 500, m.durationMs))) }
+                Head("Ses")
                 if (!m.voice) FilterChip(m.duck, { m = m.copy(duck = !m.duck) }, { Text("Ses ýazgysynda peselsin") })
                 Text("Ses derejesi: ${(m.volume * 100).toInt()}%")
                 Slider(m.volume, { m = m.copy(volume = it) })
+                Head("Geçişler")
                 Text("Ses açylyşy: ${s(m.fadeIn)}")
                 Slider(m.fadeIn.toFloat(), { m = m.copy(fadeIn = it.toLong()) }, valueRange = 0f..5000f)
                 Text("Ses sönmesi: ${s(m.fadeOut)}")
@@ -65,7 +68,7 @@ fun MusicDialog(music: Music, close: () -> Unit, save: (Music?) -> Unit, onListe
                 TextButton({ listening = false; replace(m) }) { Text("Başga aýdym saýla") }
             }
         },
-        confirmButton = { TextButton({ save(m); close() }) { Text("Ýatda sakla") } },
+        confirmButton = { Button({ save(m); close() }) { Text("Ýatda sakla") } },
         delete = { save(null); close() },
         dismissButton = { TextButton(close) { Text("Ýatyr") } })
 }
