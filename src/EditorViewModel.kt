@@ -77,7 +77,10 @@ class EditorViewModel(app: Application, private val state: SavedStateHandle) : A
     var canUndo by mutableStateOf(false); private set
     var canRedo by mutableStateOf(false); private set
 
+    var clipTap by mutableStateOf(0)
     fun open(id: String?) {
+        stopRecording()
+        clipTap = 0
         openId = id; state["open"] = id
         deleted = null; selected = null
         undoStack.clear(); redoStack.clear(); flags(); draft = null; sticker = null
