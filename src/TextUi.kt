@@ -11,6 +11,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -33,13 +36,18 @@ internal fun Chips(names: List<String>, selected: Int, onSelect: (Int) -> Unit) 
         names.forEachIndexed { i, n -> FilterChip(i == selected, { onSelect(i) }, { Text(n) }) }
     }
 
+private val colorNames = listOf("Ak", "Gara", "Gyzyl", "Sary", "Ýaşyl", "Gök", "Melewşe", "Mämişi",
+    "Gülgüne", "Howa reňk", "Açyk ýaşyl", "Goňur", "Çal")
+
 @Composable
 internal fun Swatches(list: List<Int>, selected: Int, onSelect: (Int) -> Unit) =
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(2.dp)) {
         list.forEach { c ->
             val outline = MaterialTheme.colorScheme.run { if (c == selected) primary else outlineVariant }
             /* Basylyan yer 48dp, gorunyan tegelek 36dp */
-            Box(Modifier.size(48.dp).clickable { onSelect(c) }, Alignment.Center) {
+            val name = if (c == 0) "Reňksiz" else colorNames.getOrElse(colors.indexOf(c)) { "Reňk" }
+            Box(Modifier.size(48.dp).clickable { onSelect(c) }
+                .semantics { contentDescription = name; this.selected = c == selected }, Alignment.Center) {
                 Box(Modifier.size(36.dp).background(Color(c), CircleShape)
                     .border(if (c == selected) 3.dp else 1.dp, outline, CircleShape), Alignment.Center) {
                     if (c == 0) Text("Ø")
@@ -124,7 +132,7 @@ fun TextDialog(vm: EditorViewModel, t: TextItem, total: Long) {
             }
         },
         text = {
-            Column(Modifier.fillMaxWidth().height(maxHeight).verticalScroll(key(tab) { rememberScrollState() }), Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().height(if (WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0) 140.dp else maxHeight).verticalScroll(key(tab) { rememberScrollState() }), Arrangement.spacedBy(8.dp)) {
                 when (tab) {
                     0 -> {
                         OutlinedTextField(t.text, {
