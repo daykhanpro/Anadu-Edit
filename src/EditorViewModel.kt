@@ -146,7 +146,7 @@ class EditorViewModel(app: Application, private val state: SavedStateHandle) : A
 
     /* Hiç bir proýektde ulanylmaýan nusgalary pozýar */
     private fun cleanMedia(list: List<Project>) {
-        val used = list.flatMap { p -> p.clips.map { it.uri } + p.musics.map { it.uri } }
+        val used = list.flatMap { p -> p.clips.map { it.uri } + p.musics.map { it.uri } + p.stickers.map { it.image } }
             .mapNotNull { Uri.parse(it).lastPathSegment }.toSet()
         media.listFiles()?.forEach { if (it.name !in used && it.lastModified() < opened) it.delete() }
     }
@@ -184,6 +184,63 @@ class EditorViewModel(app: Application, private val state: SavedStateHandle) : A
     }
 
     var sticker by mutableStateOf<Sticker?>(null)
+
+    /* Wideonyň üstüne surat */
+    fun importPicture(uri: Uri, at: Long) {
+        val id = openId ?: return
+        viewModelScope.launch {
+            val clip = withContext(Dispatchers.IO) { readClip(uri) }
+            if (clip == null || !clip.isImage) { message = "Suraty açyp bolmady"; return@launch }
+            if (openId == id) sticker = Sticker(System.currentTimeMillis(), 0, at, at + 3000, size = 0.4f, image = clip.uri)
+        }
+    }
+
+    var recording by mutableStateOf(false); private set
+    private var recorder: android.media.MediaRecorder? = null
+    private var voiceFile: File? = null
+    private var voiceAt = 0L
+    private var voiceProject: String? = null
+
+    fun startRecording(at: Long) {
+        if (recording) return
+        media.mkdirs()
+        val file = File(media, UUID.randomUUID().toString() + ".m4a")
+        @Suppress("DEPRECATION")
+        val r = android.media.MediaRecorder()
+        try {
+            r.setAudioSource(android.media.MediaRecorder.AudioSource.MIC)
+            r.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
+            r.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
+            r.setAudioChannels(2)
+            r.setAudioSamplingRate(48_000)
+            r.setAudioEncodingBitRate(128_000)
+            r.setOutputFile(file.path)
+            r.prepare()
+            r.start()
+        } catch (e: Exception) {
+            r.release(); file.delete()
+            message = "Ses ýazyp bolmady"
+            return
+        }
+        recorder = r; voiceFile = file; voiceAt = at; voiceProject = openId
+        recording = true
+        player.volume = 0f
+        player.play()
+    }
+
+    fun stopRecording() {
+        val r = recorder ?: return
+        recorder = null
+        recording = false
+        player.pause()
+        val file = voiceFile ?: return
+        val ok = try { r.stop(); true } catch (e: Exception) { false } finally { r.release() }
+        val length = if (ok) duration(Uri.fromFile(file)) else 0L
+        val p = current
+        if (length < 500 || p == null || p.id != voiceProject) { file.delete(); return }
+        commit(p.copy(musics = p.musics + Music(Uri.fromFile(file).toString(), "Ses ýazgysy", length,
+            volume = 1f, fadeIn = 0, fadeOut = 0, start = voiceAt, voice = true)))
+    }
     var selected by mutableStateOf<Long?>(null)
     var loading by mutableStateOf(false); private set
     /* Pozulandan soň "Yza gaýtar" hödürlenýär */
@@ -242,49 +299,53 @@ class EditorViewModel(app: Application, private val state: SavedStateHandle) : A
             val old = p.musics.find { it.id == replace }
             val total = p.clips.sumOf { it.lengthMs }
             val start = old?.start ?: (p.placed(total).maxOfOrNull { it.begin + it.length } ?: 0L)
-            if (old == null && p.musics.isNotEmpty() && start > total - 500) {
+            if (old == null && p.musics.any { !it.voice } && start > total - 500) {
                 message = "Saz üçin boş yer ýok: öňki aýdymy gysgaldyň"; return@launch
             }
             var music = Music(clip.uri, clip.name, clip.durationMs, start = start)
             if (old != null) {
                 val from = keepSound?.takeIf { it.id == old.id } ?: old
-                music = music.copy(id = old.id, volume = from.volume, fadeIn = from.fadeIn, fadeOut = from.fadeOut)
+                music = music.copy(id = old.id, volume = from.volume, fadeIn = from.fadeIn, fadeOut = from.fadeOut, voice = old.voice)
             }
             commit(p.copy(musics = p.musics.filterNot { it.id == replace } + music))
         }
     }
 
+    private val voicePlayer = ExoPlayer.Builder(app).build()
+
     private suspend fun syncMusic() {
-        var loaded: String? = null
+        val loaded = arrayOfNulls<String>(2)
         while (true) {
             val p = current
             val c = p?.clips?.getOrNull(player.currentMediaItemIndex)?.let { s -> clipDraft?.takeIf { it.id == s.id } ?: s }
             if (c != null) {
                 if (player.playbackParameters.speed != c.speed) player.setPlaybackSpeed(c.speed)
-                player.volume = c.gain((player.currentPosition / c.speed).toLong())
+                player.volume = if (recording) 0f else c.gain((player.currentPosition / c.speed).toLong())
             }
             val at = p?.let {
                 it.clips.take(player.currentMediaItemIndex).sumOf { clip -> clip.lengthMs } +
                     (player.currentPosition / (c?.speed ?: 1f)).toLong()
             } ?: 0L
-            /* Hazirki ya-da indiki aydym */
-            val next = p?.placed(p.clips.sumOf { it.lengthMs })?.firstOrNull { at < it.begin + it.length }
-            val m = next?.music
-            val key = m?.let { "${it.id} ${it.uri} ${it.from} ${it.to}" }
-            if (key != loaded) {
-                loaded = key
-                musicPlayer.clearMediaItems()
-                if (m != null) {
-                    musicPlayer.setMediaItem(Clip(m.uri, m.name, m.durationMs, m.from, m.to).mediaItem())
-                    musicPlayer.prepare()
+            listOf(musicPlayer, voicePlayer).forEachIndexed { lane, audio ->
+                /* Hazirki ya-da indiki aydym */
+                val next = p?.placed(p.clips.sumOf { it.lengthMs }, lane == 1)?.firstOrNull { at < it.begin + it.length }
+                val m = next?.music
+                val key = m?.let { "${it.id} ${it.uri} ${it.from} ${it.to}" }
+                if (key != loaded[lane]) {
+                    loaded[lane] = key
+                    audio.clearMediaItems()
+                    if (m != null) {
+                        audio.setMediaItem(Clip(m.uri, m.name, m.durationMs, m.from, m.to).mediaItem())
+                        audio.prepare()
+                    }
                 }
+                val inside = if (next != null) at - next.begin else -1L
+                if (next != null && m != null && player.isPlaying && !recording && inside >= 0) {
+                    if (kotlin.math.abs(audio.currentPosition - inside) > 300) audio.seekTo(inside)
+                    audio.volume = m.gain(inside, next.length)
+                    audio.play()
+                } else audio.pause()
             }
-            val inside = if (next != null) at - next.begin else -1L
-            if (next != null && m != null && player.isPlaying && inside >= 0) {
-                if (kotlin.math.abs(musicPlayer.currentPosition - inside) > 300) musicPlayer.seekTo(inside)
-                musicPlayer.volume = m.gain(inside, next.length)
-                musicPlayer.play()
-            } else musicPlayer.pause()
             delay(50)
         }
     }
@@ -413,7 +474,7 @@ class EditorViewModel(app: Application, private val state: SavedStateHandle) : A
         player.prepare()
     }
 
-    override fun onCleared() { player.release(); musicPlayer.release() }
+    override fun onCleared() { recorder?.release(); player.release(); musicPlayer.release(); voicePlayer.release() }
 
     private companion object { const val MIN_MS = 200L }
 }
