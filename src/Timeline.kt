@@ -146,7 +146,8 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
     }
     /* Beýiklik zolaklaryň sanyna görä ulalýar */
     val rows = maxOf(1, pack(p.texts, { it.start }, { it.end }).size) +
-        maxOf(1, pack(p.stickers, { it.start }, { it.end }).size) + 1
+        maxOf(1, pack(p.stickers, { it.start }, { it.end }).size) + 1 +
+        (if (p.musics.any { it.voice }) 1 else 0)
     val needed = 88f + (if (p.clips.size > 1) 52f else 0f) + rows * 34f
     val limit = maxOf(130f, LocalConfiguration.current.screenHeightDp * 0.28f)
     val timelineHeight = needed.coerceIn(130f, limit).dp
@@ -248,7 +249,7 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
                     })
             } } } }
             pack(p.stickers, { it.start }, { it.end }).forEach { row -> Track { row.forEach { k -> key(k.id) {
-                Lane(Color(0xFF5B3F7A), "★ " + stickerNames[k.shape], dp(k.start), dp(k.end - k.start), k to zoom, { vm.selected = k.id }, vm.selected == k.id, scroll,
+                Lane(Color(0xFF5B3F7A), com.anadu.edit.stickerLabel(k), dp(k.start), dp(k.end - k.start), k to zoom, { vm.selected = k.id }, vm.selected == k.id, scroll,
                     { a, b ->
                         val len = k.end - k.start
                         var s = k.start
@@ -262,14 +263,15 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
             if (p.stickers.isEmpty()) AddRow("+ Stiker goş", dp(total)) {
                 vm.sticker = com.anadu.edit.data.Sticker(System.currentTimeMillis(), 0, at, at + 3000)
             }
-            if (p.musics.isEmpty()) AddRow("+ Saz goş", dp(total), addMusic)
-            val placed = p.placed(total)
+            if (p.musics.none { !it.voice }) AddRow("+ Saz goş", dp(total), addMusic)
+            listOf(false, true).forEach { voice ->
+            val placed = p.placed(total, voice)
             if (placed.isNotEmpty()) Track { placed.forEachIndexed { i, item -> key(item.music.id) {
                 val m = item.music
                 val begin = item.begin
                 val prevEnd = placed.getOrNull(i - 1)?.let { it.begin + it.length } ?: 0L
                 val nextBegin = placed.getOrNull(i + 1)?.begin ?: total
-                Lane(Color(0xFF23566B), "\u266a " + m.name, dp(begin), dp(item.length), Triple(item, prevEnd to nextBegin, zoom),
+                Lane(if (voice) Color(0xFF2F6B3A) else Color(0xFF23566B), "\u266a " + m.name, dp(begin), dp(item.length), Triple(item, prevEnd to nextBegin, zoom),
                     { vm.selected = m.id }, vm.selected == m.id, scroll, { a, b ->
                     val end = m.from + item.length
                     vm.setMusic(m.id,
@@ -283,6 +285,7 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
                         })
                 })
             } } }
+            }
         }
     }
     Box(Modifier.width(2.dp).height(timelineHeight).background(Color.White))
