@@ -30,6 +30,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import com.anadu.edit.data.Project
 import com.anadu.edit.data.placed
+import com.anadu.edit.data.duckGain
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
@@ -102,7 +103,7 @@ class ExportViewModel(app: Application) : AndroidViewModel(app) {
                 video += SpeedChangeEffect(it.speed)
                 audio += SonicAudioProcessor().apply { setSpeed(it.speed) }
             }
-            audio += GainProcessor { ms -> it.gain(ms) }
+            audio += GainProcessor { ms -> if (project.muted) 0f else it.gain(ms) }
             video += FrameDropEffect.createDefaultFrameDropEffect(fps.toFloat())
             if (it.rotation != 0 || it.mirror) video += ScaleAndRotateTransformation.Builder()
                 .setScale(if (it.mirror) -1f else 1f, 1f)
@@ -136,6 +137,7 @@ class ExportViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }).build()
         val sequences = mutableListOf(EditedMediaItemSequence.Builder(items).build())
+        val voices = project.placed(offset, true)
         listOf(false, true).forEach { voice ->
         val songs = project.placed(offset, voice)
         if (songs.isNotEmpty()) {
@@ -151,7 +153,10 @@ class ExportViewModel(app: Application) : AndroidViewModel(app) {
                     val part = minOf(span, length - done)
                     val item = Clip(music.uri, music.name, music.durationMs, music.from, music.from + part).mediaItem()
                     track.addItem(EditedMediaItem.Builder(item).setRemoveVideo(true)
-                        .setEffects(Effects(listOf(resample(), GainProcessor { music.gain(offsetInSong + it, length) }), emptyList())).build())
+                        .setEffects(Effects(listOf(resample(), GainProcessor {
+                            music.gain(offsetInSong + it, length) *
+                                (if (!voice && music.duck) duckGain(voices, begin + offsetInSong + it) else 1f)
+                        }), emptyList())).build())
                     done += part
                 }
                 cursor = begin + done
