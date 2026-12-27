@@ -89,10 +89,15 @@ fun Editor(vm: EditorViewModel, project: Project) {
     val picturePicker = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) {
         if (it != null) vm.importPicture(it, recordAt)
     }
-    fun pickMusic(replace: Long = 0L) { replaceId = replace; musicAt = vm.now(); musicPicker.launch(arrayOf("audio/*", "video/*")) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    if (picking) MusicPicker({ picking = false }, { musicPicker.launch(arrayOf("audio/*", "video/*")) }) {
+        vm.importMusic(it, replaceId.takeIf { id -> id != 0L }, musicAt)
+    }
+    fun pickMusic(replace: Long = 0L) { replaceId = replace; musicAt = vm.now(); vm.player.pause(); picking = true }
     val selMusic = project.musics.find { it.id == vm.selected }
     if (sound) selMusic?.let { m ->
-        MusicDialog(m, { sound = false }, { vm.setMusic(m.id, it) }, { vm.player.pause() }) { vm.keepSound = it; pickMusic(m.id) }
+        MusicDialog(m, { sound = false }, { vm.setMusic(m.id, it) }, { vm.player.pause() },
+            project.clips.any { !it.isImage } && project.clips.all { it.isImage || it.volume <= 0.3f }, vm::quietVideo)
     }
     var transitionFor by rememberSaveable { mutableIntStateOf(-1) }
     project.clips.getOrNull(transitionFor)?.let { c ->
