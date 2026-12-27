@@ -88,11 +88,6 @@ fun Editor(vm: EditorViewModel, project: Project) {
     val picturePicker = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) {
         if (it != null) vm.importPicture(it, recordAt)
     }
-    if (vm.recording) AlertDialog(
-        onDismissRequest = {},
-        title = { Text("Ses ýazylýar…") },
-        text = { Text("Mikrofona gürläň.") },
-        confirmButton = { TextButton({ vm.stopRecording() }) { Text("Togtat") } })
     fun pickMusic(replace: Long = 0L) { replaceId = replace; musicAt = vm.now(); musicPicker.launch(arrayOf("audio/*", "video/*")) }
     val selMusic = project.musics.find { it.id == vm.selected }
     if (sound) selMusic?.let { m ->
@@ -131,6 +126,9 @@ fun Editor(vm: EditorViewModel, project: Project) {
     if (format) FormatDialog(project, { format = false }, { vm.cancelChange(); format = false }, vm::setFormat)
     var full by rememberSaveable { mutableStateOf(false) }
     BackHandler { if (full) full = false else vm.open(null) }
+    BackHandler(vm.recording) { vm.stopRecording() }
+    /* Timeline-da klipe basylanda "Klip" bölümi açylýar */
+    LaunchedEffect(vm.clipTap) { if (vm.clipTap > 0) tab = 1 }
     /* Doly ekran: sistema zolaklary we dolandyrys gizlenyar */
     var shown by remember { mutableStateOf(true) }
     val view = LocalView.current
@@ -187,7 +185,7 @@ fun Editor(vm: EditorViewModel, project: Project) {
                 Icon(Icons.Default.Edit, "Adyny üýtget", Modifier.padding(start = 4.dp).size(16.dp))
             }
             TextButton({ vm.beginChange(); format = true }) { Text("Format: " + listOf("Asyl", "9:16", "16:9", "1:1", "4:5")[project.format], maxLines = 1) }
-            Button({ vm.player.pause(); exporting = true }, Modifier.height(48.dp).padding(end = 8.dp),
+            Button({ vm.stopRecording(); vm.player.pause(); exporting = true }, Modifier.height(48.dp).padding(end = 8.dp),
                 enabled = clip != null, shape = RoundedCornerShape(6.dp),
                 contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Eksport") }
         }
@@ -251,7 +249,22 @@ fun Editor(vm: EditorViewModel, project: Project) {
             val selSticker = project.stickers.find { it.id == vm.selected }
             /* Gurallaryn hemme gornusi ucin birmenzes beyiklik: preview bokenok */
             Box(Modifier.fillMaxWidth().heightIn(min = 96.dp), Alignment.Center) {
-                if (selMusic != null) Row(Modifier.fillMaxWidth()) {
+                if (vm.recording) {
+                    /* Kiçi panel: wideo açyk görünýär */
+                    var seconds by remember { mutableIntStateOf(0) }
+                    LaunchedEffect(Unit) {
+                        val begin = android.os.SystemClock.elapsedRealtime()
+                        while (true) {
+                            seconds = ((android.os.SystemClock.elapsedRealtime() - begin) / 1000).toInt()
+                            delay(200)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("● Ses ýazylýar  %d:%02d".format(seconds / 60, seconds % 60), Modifier.weight(1f),
+                            color = Color(0xFFFF6B6B))
+                        Button({ vm.stopRecording() }) { Text("Togtat") }
+                    }
+                } else if (selMusic != null) Row(Modifier.fillMaxWidth()) {
                     Action(Icons.AutoMirrored.Filled.ArrowBack, "Yza", modifier = Modifier.weight(1f)) { vm.selected = null }
                     Action(Icons.Default.Tune, "Sazla", modifier = Modifier.weight(1f)) { sound = true }
                     Action(Icons.Default.Repeat, if (selMusic.loop) "Gaýtala ✓" else "Gaýtala", modifier = Modifier.weight(1f)) {
@@ -282,7 +295,10 @@ fun Editor(vm: EditorViewModel, project: Project) {
                                 style = MaterialTheme.typography.labelLarge)
                         }
                     }
-                    key(tab) { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                    key(tab) {
+                    val bar = rememberScrollState()
+                    Box {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(bar)) {
                         val item = Modifier.width(72.dp).heightIn(min = 56.dp)
                         val video = project.clips.getOrNull(current)?.isImage != true
                         if (tab == 0) {
@@ -316,6 +332,11 @@ fun Editor(vm: EditorViewModel, project: Project) {
                             Action(Icons.Default.Delete, "Poz", modifier = item) { vm.removeClip(current) }
                             Action(Icons.Default.VolumeOff, if (project.muted) "Ses aç" else "Dymdyr", modifier = item) { vm.toggleMute() }
                         }
+                    }
+                    /* Gapdalda ýene düwme barlygyny görkezýär */
+                    val arrow = Modifier.background(Ink.copy(alpha = 0.85f)).padding(horizontal = 6.dp, vertical = 14.dp)
+                    if (bar.canScrollBackward) Text("‹", Modifier.align(Alignment.CenterStart).then(arrow), color = Accent, style = MaterialTheme.typography.titleLarge)
+                    if (bar.canScrollForward) Text("›", Modifier.align(Alignment.CenterEnd).then(arrow), color = Accent, style = MaterialTheme.typography.titleLarge)
                     } }
                 }
             }
