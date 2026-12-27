@@ -30,12 +30,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
 import com.anadu.edit.EditorViewModel
 import com.anadu.edit.data.Project
+import com.anadu.edit.data.nextProjectName
 import kotlinx.coroutines.delay
 
 internal val Ink = Color(0xFF0D0D0F)
@@ -98,7 +100,13 @@ private fun Home(vm: EditorViewModel) {
     ) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad).padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (vm.projects.isEmpty()) item { Text("Ilkinji wideoňyz üçin täze proýekt açyň.", Modifier.padding(8.dp)) }
+            if (vm.projects.isEmpty()) item {
+                Column(Modifier.fillParentMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+                    EmptyArt()
+                    Text("Ilkinji wideoňyz üçin täze proýekt açyň.",
+                        Modifier.padding(start = 16.dp, top = 24.dp, end = 16.dp), textAlign = TextAlign.Center)
+                }
+            }
             if (vm.projects.size > 1 || query.isNotEmpty()) item {
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Gözleg") })
@@ -140,7 +148,7 @@ private fun Home(vm: EditorViewModel) {
             }
         }
     }
-    if (creating) NameDialog("Täze proýekt", "Meniň wideom", { creating = false }) { vm.create(it) }
+    if (creating) NameDialog("Täze proýekt", nextProjectName(vm.projects), { creating = false }) { vm.create(it) }
     vm.projects.find { it.id == renameId }?.let { p ->
         NameDialog("Adyny üýtget", p.name, { renameId = null }) { vm.rename(p.id, it) }
     }
