@@ -185,7 +185,7 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
                 p.clips.forEachIndexed { i, c ->
                     key(c.id) {
                         Bar(dp(starts[i]), dp(c.lengthMs), i == current, false,
-                            tap = { x -> vm.selected = null; vm.select(i, (ms(x) * c.speed).toLong()) },
+                            tap = { x -> vm.selected = null; vm.clipTap++; vm.select(i, (ms(x) * c.speed).toLong()) },
                             move = { d ->
                                 val mid = starts[i] + c.lengthMs / 2 + ms(d)
                                 val to = p.clips.indices.count { it != i && starts[it] + p.clips[it].lengthMs / 2 < mid }
