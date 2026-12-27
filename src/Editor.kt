@@ -253,6 +253,9 @@ fun Editor(vm: EditorViewModel, project: Project) {
                 if (selMusic != null) Row(Modifier.fillMaxWidth()) {
                     Action(Icons.AutoMirrored.Filled.ArrowBack, "Yza", modifier = Modifier.weight(1f)) { vm.selected = null }
                     Action(Icons.Default.Tune, "Sazla", modifier = Modifier.weight(1f)) { sound = true }
+                    Action(Icons.Default.Repeat, if (selMusic.loop) "Gaýtala ✓" else "Gaýtala", modifier = Modifier.weight(1f)) {
+                        vm.setMusic(selMusic.id, selMusic.copy(loop = !selMusic.loop))
+                    }
                     Action(Icons.Default.SwapHoriz, "Çalyş", modifier = Modifier.weight(1f)) { vm.keepSound = null; pickMusic(selMusic.id) }
                     Action(Icons.Default.Delete, "Poz", modifier = Modifier.weight(1f)) { vm.setMusic(selMusic.id, null); vm.selected = null }
                 } else if (selText != null || selSticker != null) Row(Modifier.fillMaxWidth()) {
@@ -275,6 +278,7 @@ fun Editor(vm: EditorViewModel, project: Project) {
                         Action(Icons.Default.Add, "Goş", modifier = Modifier.weight(1f)) { picker.launch(arrayOf("video/*", "image/*")) }
                         Action(Icons.Default.ContentCut, "Böl", modifier = Modifier.weight(1f)) { vm.split() }
                         Action(Icons.Default.VolumeUp, "Ses", project.clips.getOrNull(current)?.isImage != true, modifier = Modifier.weight(1f)) { vm.player.pause(); settingsClip = current; settings = 0 }
+                        Action(Icons.Default.VolumeOff, if (project.muted) "Ses aç" else "Dymdyr", modifier = Modifier.weight(1f)) { vm.toggleMute() }
                         Action(Icons.Default.Speed, "Tizlik", project.clips.getOrNull(current)?.isImage != true, modifier = Modifier.weight(1f)) { vm.player.pause(); settingsClip = current; settings = 1 }
                         Action(Icons.Default.CropRotate, "Öwür", modifier = Modifier.weight(1f)) { vm.player.pause(); settingsClip = current; settings = 2 }
                         Action(Icons.Default.TextFields, "Tekst", modifier = Modifier.weight(1f)) {
