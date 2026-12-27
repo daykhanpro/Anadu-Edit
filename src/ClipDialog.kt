@@ -1,6 +1,9 @@
 package com.anadu.edit.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -41,7 +44,7 @@ fun ClipDialog(clip: Clip, number: String, page: Int, live: (Clip) -> Unit, play
         text = {
             Column(Modifier.heightIn(max = maxHeight).verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    TextButton(play) { Text(if (playing) "⏸ Saklat" else "▶ Synap gör") }
+                    TextButton(play) { PlayLabel(playing, "Synap gör") }
                     if (!c.isImage || page == 2) TextButton({ c = reset }, enabled = c != reset) { Text("Asyl halyna") }
                 }
                 if (c.isImage && page < 2) Text("Surat üçin elyeterli däl")
@@ -67,7 +70,8 @@ fun ClipDialog(clip: Clip, number: String, page: Int, live: (Clip) -> Unit, play
                 }
                 if (page == 2) {
                 Row {
-                    TextButton({ c = c.copy(rotation = (c.rotation + 90) % 360) }) { Text("Aýla ${c.rotation}°") }
+                    TextButton({ c = c.copy(rotation = (c.rotation + 90) % 360) }) { Text("90° aýla") }
+                    Text("Häzir: ${c.rotation}°", Modifier.align(Alignment.CenterVertically).padding(end = 8.dp))
                     FilterChip(c.mirror, { c = c.copy(mirror = !c.mirror) }, { Text("Aýna") })
                 }
                 Text("Ulaltma: %.1fx".format(c.zoom))
@@ -80,7 +84,7 @@ fun ClipDialog(clip: Clip, number: String, page: Int, live: (Clip) -> Unit, play
                 if (!c.isImage && page < 2) TextButton({ saveAll(c); close() }) { Text("Hemme kliplere goý we ýap") }
             }
         },
-        confirmButton = { TextButton({ save(c); close() }) { Text("Ýatda sakla") } },
+        confirmButton = { Button({ save(c); close() }) { Text("Ýatda sakla") } },
         dismissButton = { TextButton(close) { Text("Ýatyr") } })
 }
 
@@ -94,10 +98,24 @@ fun FormatDialog(p: Project, close: () -> Unit, cancel: () -> Unit, set: (Int, B
     title = { Text("Format") },
     text = {
         Column {
+            Head("Ekran gatnaşygy")
             Chips(listOf("Asyl", "9:16", "16:9", "1:1", "4:5"), p.format) { set(it, p.fill) }
+            Head("Wideonyň ýerleşişi")
             Chips(listOf("Sygdyr (gara fon)", "Doldur (kes)"), if (p.fill) 1 else 0) { set(p.format, it == 1) }
         }
     },
     confirmButton = { TextButton(close) { Text("Bolýar") } },
     dismissButton = { TextButton(cancel) { Text("Ýatyr") } })
 }
+
+/* Oýnat/saklat düwmesiniň içi */
+@Composable
+internal fun PlayLabel(playing: Boolean, idle: String) {
+    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null)
+    Text(if (playing) "  Saklat" else "  $idle")
+}
+
+/* Panelde toparyň ady */
+@Composable
+internal fun Head(name: String) =
+    Text(name, Modifier.padding(top = 8.dp), color = Accent, style = MaterialTheme.typography.titleSmall)
