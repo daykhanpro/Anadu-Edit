@@ -65,6 +65,13 @@ data class Sticker(
 )
 data class Project(val id: String, val name: String, val clips: List<Clip> = emptyList(), val texts: List<TextItem> = emptyList(), val musics: List<Music> = emptyList(), val stickers: List<Sticker> = emptyList(), val format: Int = 0, val fill: Boolean = false, val updated: Long = 0, val muted: Boolean = false)
 
+/* Döredijilik_01, _02, _03...: bar bolan iň uly belgä 1 goşulýar */
+private val autoName = Regex("^Döredijilik_(\\d{1,6})")
+fun nextProjectName(list: List<Project>): String {
+    val last = list.maxOfOrNull { autoName.find(it.name)?.groupValues?.get(1)?.toInt() ?: 0 } ?: 0
+    return "Döredijilik_" + (last + 1).toString().padStart(2, '0')
+}
+
 /* Aydymlar bir-birinin ustune dusmeyar */
 data class Placed(val music: Music, val begin: Long, val length: Long)
 /* Ses ýazgysynyň daşynda aýdym 30%-e çenli ýuwaş peselýär */
