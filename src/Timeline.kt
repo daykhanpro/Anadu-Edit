@@ -152,8 +152,8 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
     val limit = maxOf(130f, LocalConfiguration.current.screenHeightDp * 0.4f)
     val timelineHeight = needed.coerceIn(130f, limit).dp
     val prefs = LocalContext.current.getSharedPreferences("ui", Context.MODE_PRIVATE)
-    var hint by remember { mutableStateOf(prefs.getBoolean("moveHint", true)) }
-    fun closeHint() { hint = false; prefs.edit().putBoolean("moveHint", false).apply() }
+    var hint by remember { mutableStateOf(prefs.getBoolean("moveHint2", true)) }
+    fun closeHint() { hint = false; prefs.edit().putBoolean("moveHint2", false).apply() }
     Box(contentAlignment = Alignment.TopCenter) {
     Box(
         Modifier.fillMaxWidth().height(timelineHeight).background(Panel).onSizeChanged { view = it.width }
@@ -233,7 +233,12 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (p.clips[i].transition == 0) Color.White else Color(0xFF7FE3C4))
                         .clickable { transition(i) }, Alignment.Center
-                ) { Icon(Icons.Default.Animation, "Geçiş", tint = Color.Black) }
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.Animation, null, Modifier.size(20.dp), tint = Color.Black)
+                        Text("Geçiş", color = Color.Black, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
             }
             if (p.texts.isEmpty()) AddRow("+ Tekst goş", dp(total)) { vm.draft = com.anadu.edit.data.TextItem(System.currentTimeMillis(), "", at, at + 3000) }
             pack(p.texts, { it.start }, { it.end }).forEach { row -> Track { row.forEach { t -> key(t.id) {
@@ -289,7 +294,15 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
         }
     }
     Box(Modifier.width(2.dp).height(timelineHeight).background(Color.White))
-    if (hint && p.clips.size > 1) Text("Ýerini üýtgetmek üçin klipe uzak basyň  ✕",
+    /* Bir barmak bilen ulaltmak */
+    Row(Modifier.align(Alignment.TopEnd).background(Color(0xCC000000), RoundedCornerShape(8.dp))) {
+        listOf("−" to 0.7f, "+" to 1.4f).forEach { (sign, k) ->
+            Box(Modifier.size(40.dp).clickable { onZoom((zoom * k).coerceIn(6f, 96f)) }, Alignment.Center) {
+                Text(sign, color = Color.White, style = MaterialTheme.typography.titleLarge)
+            }
+        }
+    }
+    if (hint && (p.clips.size > 1 || p.texts.isNotEmpty() || p.stickers.isNotEmpty())) Text("Süýşürmek üçin klipe, tekste ýa stikere uzak basyň  ✕",
         Modifier.align(Alignment.BottomCenter).background(Color(0xCC000000)).clickable { closeHint() }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         color = Color.White, style = MaterialTheme.typography.labelSmall)
