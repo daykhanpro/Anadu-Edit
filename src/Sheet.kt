@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,7 +38,9 @@ fun Sheet(
     changed: Boolean = false,
     delete: (() -> Unit)? = null,
     /* inline: aynasyz panel, preview-a degip bolyar */
-    inline: Boolean = false
+    inline: Boolean = false,
+    /* compact: ✕ we ✓ ýokarda, aşaky setir ýok */
+    compact: Boolean = false
 ) {
     var ask by remember { mutableStateOf(false) }
     fun dismiss() { if (changed) ask = true else onDismissRequest() }
@@ -53,16 +57,20 @@ fun Sheet(
                     .background(MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(2.dp)))
                 /* "Poz" ýokarda: "Ýatyr" bilen ýalňyş basylmaz ýaly */
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (compact) IconButton({ dismiss() }) { Icon(Icons.Default.Close, "Ýap") }
                     Box(Modifier.weight(1f)) {
                         ProvideTextStyle(MaterialTheme.typography.titleSmall) { title() }
                     }
                     if (delete != null) IconButton(delete) {
                         Icon(Icons.Default.Delete, "Poz", tint = MaterialTheme.colorScheme.error)
                     }
+                    if (compact) confirmButton()
                 }
                 text()
-                HorizontalDivider(Modifier.padding(top = 6.dp), color = Raised)
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { dismissButton(); confirmButton() }
+                if (!compact) {
+                    HorizontalDivider(Modifier.padding(top = 6.dp), color = Raised)
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { dismissButton(); confirmButton() }
+                }
             }
         }
     }
