@@ -7,6 +7,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.alpha
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.rememberScrollState
 import com.anadu.edit.data.Sticker
@@ -35,6 +38,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
 import com.anadu.edit.EditorViewModel
@@ -53,7 +57,7 @@ private fun Tool(icon: ImageVector, label: String, enabled: Boolean = true, onCl
 private fun Action(icon: ImageVector, label: String, enabled: Boolean = true, modifier: Modifier = Modifier.width(62.dp), tint: Color = Color.Unspecified, onClick: () -> Unit) =
     Column(modifier.clickable(enabled = enabled, onClick = onClick).heightIn(min = 48.dp)
         .alpha(if (enabled) 1f else 0.35f), Arrangement.Center, Alignment.CenterHorizontally) {
-        val c = if (tint == Color.Unspecified) LocalContentColor.current else tint
+        val c = if (tint == Color.Unspecified) Accent else tint
         Icon(icon, null, Modifier.size(22.dp), tint = c)
         Text(label, maxLines = 1, color = c, style = MaterialTheme.typography.labelSmall)
     }
@@ -313,9 +317,13 @@ fun Editor(vm: EditorViewModel, project: Project) {
                     if (tab == 1 && project.clips.getOrNull(current)?.isImage == true)
                         Text("Surat klipinde ses we tizlik ýok", Modifier.align(Alignment.CenterHorizontally),
                             color = Color(0xFF9A9AA2), style = MaterialTheme.typography.labelSmall)
-                    /* Süýşürilmeýär: düwmeler ini deň paýlaşýar, hemmesi görünýär */
-                    Row(Modifier.fillMaxWidth()) {
-                        val item = Modifier.weight(1f).heightIn(min = 56.dp)
+                    /* Bir hatar, gapdala süýşýär; galan düwmeleri owal ‹ › belgisi görkezýär */
+                    key(tab) {
+                    val bar = rememberScrollState()
+                    val scope = rememberCoroutineScope()
+                    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(bar), Arrangement.spacedBy(6.dp)) {
+                        val item = Modifier.width(68.dp).clip(RoundedCornerShape(10.dp)).background(Raised).heightIn(min = 52.dp)
                         val video = project.clips.getOrNull(current)?.isImage != true
                         if (tab == 0) {
                             Action(Icons.Default.AspectRatio, "Ölçeg", modifier = item) { vm.beginChange(); format = true }
@@ -349,6 +357,17 @@ fun Editor(vm: EditorViewModel, project: Project) {
                             Action(Icons.Default.VolumeOff, if (project.muted) "Ses aç" else "Dymdyr", modifier = item) { vm.toggleMute() }
                         }
                     }
+                    listOf(false, true).forEach { next ->
+                        if (if (next) bar.canScrollForward else bar.canScrollBackward)
+                            Box(Modifier.align(if (next) Alignment.CenterEnd else Alignment.CenterStart)
+                                .size(28.dp, 44.dp).clip(RoundedCornerShape(50)).background(Accent)
+                                .clickable { scope.launch { bar.animateScrollBy((if (next) 1 else -1) * bar.viewportSize * 0.6f) } },
+                                Alignment.Center) {
+                                Icon(if (next) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                    if (next) "Ýene düwmeler" else "Öňki düwmeler", tint = Ink)
+                            }
+                    }
+                    } }
                 }
             }
         }
