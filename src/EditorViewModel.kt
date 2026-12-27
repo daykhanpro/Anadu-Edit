@@ -279,6 +279,10 @@ class EditorViewModel(app: Application, private val state: SavedStateHandle) : A
         else if (page == 0) it.copy(volume = c.volume, fadeIn = c.fadeIn, fadeOut = c.fadeOut)
         else it.copy(speed = c.speed)
     })
+    /* Saz eşidiler ýaly wideonyň sesini peseltmek */
+    fun quietVideo(on: Boolean) = edit(current?.clips.orEmpty().map {
+        if (it.isImage) it else it.copy(volume = if (on) 0.3f else 1f)
+    })
     /* Ähli klipleriň sesi: aýratyn sazlamalar saklanýar */
     fun toggleMute() { current?.let { commit(it.copy(muted = !it.muted)) } }
     fun setFormat(format: Int, fill: Boolean) { current?.let { commit(it.copy(format = format, fill = fill)) } }
