@@ -49,6 +49,7 @@ fun ExportDialog(project: com.anadu.edit.data.Project, vm: ExportViewModel = vie
                         val seconds = project.clips.sumOf { it.lengthMs } / 1000.0
                         val size = seconds * (com.anadu.edit.bitrate(side) * 125_000 + 16_000) / 1_000_000
                         Text("Takmyny ölçeg: %.0f MB".format(maxOf(1.0, size)))
+                        Text("Wideonyň hili")
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(480, 720, 1080).forEach { FilterChip(side == it, { side = it }, { Text("${it}p") }) }
                         }
