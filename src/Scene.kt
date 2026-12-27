@@ -11,6 +11,25 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 val stickerNames = listOf("Ýyldyz", "Ýürek", "Tegelek", "Ok", "Gar")
+val emojis = listOf("😀", "😂", "😍", "🥳", "😎", "👍", "👏", "🙏", "🔥", "✨", "🎉", "🎂", "🎁", "🎈", "🎄", "🎅", "⛄", "🌸", "🌹", "👑", "💯", "❤️", "🐱", "🚗")
+val stickerAnims = listOf("Ýok", "Ulalýar", "Aýlanýar", "Bökýär")
+
+fun stickerLabel(s: Sticker) = when {
+    s.image.isNotEmpty() -> "Surat"
+    s.emoji.isNotEmpty() -> s.emoji
+    else -> "★ " + stickerNames[s.shape]
+}
+
+private val pictures = android.util.LruCache<String, android.graphics.Bitmap>(8)
+
+private fun sticker(uri: String): android.graphics.Bitmap? = pictures.get(uri) ?: try {
+    val file = java.io.File(android.net.Uri.parse(uri).path!!)
+    android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(file)) { d, info, _ ->
+        d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+        val big = maxOf(info.size.width, info.size.height)
+        if (big > 1080) d.setTargetSize(maxOf(1, info.size.width * 1080 / big), maxOf(1, info.size.height * 1080 / big))
+    }.also { pictures.put(uri, it) }
+} catch (e: Exception) { null }
 
 /* Kadryň görnüşini kesgitleýär: deň bolsa täzeden çyzmak gerek däl.
    drawScene ýa-da drawTexts üýtgese, muny hem üýtgediň */
@@ -24,7 +43,7 @@ fun sceneKey(project: Project, ms: Long): List<Any> {
         val d = abs(ms - boundary)
         if (d < half) { key += i; key += d }
     }
-    project.stickers.filter { ms >= it.start && ms < it.end }.forEach { key += it.id }
+    project.stickers.filter { ms >= it.start && ms < it.end }.forEach { key += it.id; if (it.anim != 0) key += ms }
     project.texts.filter { ms >= it.start && ms < it.end }.forEach { t ->
         val dt = ms - t.start
         key += t.id
@@ -55,17 +74,49 @@ fun drawScene(canvas: Canvas, w: Int, h: Int, project: Project, ms: Long) {
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
         }
     }
-    project.stickers.filter { ms >= it.start && ms < it.end }.forEach { drawSticker(canvas, w, h, it) }
+    project.stickers.filter { ms >= it.start && ms < it.end }.forEach { drawSticker(canvas, w, h, it, ms) }
     drawTexts(canvas, w, h, project.texts, ms)
 }
 
-fun drawSticker(canvas: Canvas, w: Int, h: Int, s: Sticker) {
+fun drawSticker(canvas: Canvas, w: Int, h: Int, s: Sticker, ms: Long = s.start) {
+    val dt = (ms - s.start).toFloat()
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     paint.color = s.color
     val r = s.size * minOf(w, h) / 2
     canvas.save()
     canvas.translate(s.x * w, s.y * h)
     canvas.scale(r, r)
+    when (s.anim) {
+        1 -> (1f + 0.15f * sin(dt / 200f)).let { canvas.scale(it, it) }
+        2 -> canvas.rotate(dt * 0.12f % 360f)
+        3 -> canvas.translate(0f, -abs(sin(dt / 250f)) * 0.5f)
+    }
+    if (s.image.isNotEmpty()) {
+        sticker(s.image)?.let { b ->
+            val k = 2f / maxOf(b.width, b.height)
+            val x = b.width * k / 2
+            val y = b.height * k / 2
+            canvas.drawBitmap(b, null, android.graphics.RectF(-x, -y, x, y), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        canvas.restore()
+        return
+    }
+    if (s.emoji.isNotEmpty()) {
+        canvas.restore()
+        /* Emoji uly ölçegde çyzylýar, kiçi şrift ulaldylanda bozulýar */
+        canvas.save()
+        canvas.translate(s.x * w, s.y * h)
+        when (s.anim) {
+            1 -> (1f + 0.15f * sin(dt / 200f)).let { canvas.scale(it, it) }
+            2 -> canvas.rotate(dt * 0.12f % 360f)
+            3 -> canvas.translate(0f, -abs(sin(dt / 250f)) * 0.5f * r)
+        }
+        paint.textSize = r * 1.7f
+        paint.textAlign = Paint.Align.CENTER
+        canvas.drawText(s.emoji, 0f, -(paint.ascent() + paint.descent()) / 2, paint)
+        canvas.restore()
+        return
+    }
     val path = Path()
     when (s.shape) {
         0 -> {
