@@ -136,7 +136,8 @@ class ExportViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }).build()
         val sequences = mutableListOf(EditedMediaItemSequence.Builder(items).build())
-        val songs = project.placed(offset)
+        listOf(false, true).forEach { voice ->
+        val songs = project.placed(offset, voice)
         if (songs.isNotEmpty()) {
             val track = EditedMediaItemSequence.Builder()
             var cursor = 0L
@@ -148,6 +149,7 @@ class ExportViewModel(app: Application) : AndroidViewModel(app) {
                 cursor = begin + length
             }
             sequences.add(track.build())
+        }
         }
         transformer.start(
             Composition.Builder(sequences).experimentalSetForceAudioTrack(true).build(), out.path)
