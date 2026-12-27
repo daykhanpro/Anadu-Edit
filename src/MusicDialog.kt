@@ -46,6 +46,7 @@ fun MusicDialog(music: Music, close: () -> Unit, save: (Music?) -> Unit, onListe
                 TextButton({ if (!listening) onListen(); listening = !listening }) {
                     Text(if (listening) "⏸ Saklat" else "▶ Diňle")
                 }
+                FilterChip(m.loop, { m = m.copy(loop = !m.loop) }, { Text("Gaýtala") })
                 Text("Kesmek: ${s(m.from)} – ${s(m.to)}")
                 RangeSlider(m.from.toFloat()..m.to.toFloat(), {
                     if (it.endInclusive - it.start >= 500) m = m.copy(from = it.start.toLong(), to = it.endInclusive.toLong())
