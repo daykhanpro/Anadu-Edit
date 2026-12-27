@@ -51,6 +51,11 @@ fun MusicDialog(music: Music, close: () -> Unit, save: (Music?) -> Unit, onListe
                 RangeSlider(m.from.toFloat()..m.to.toFloat(), {
                     if (it.endInclusive - it.start >= 500) m = m.copy(from = it.start.toLong(), to = it.endInclusive.toLong())
                 }, valueRange = 0f..m.durationMs.toFloat())
+                /* "Şu wagt": diňlenýän ýerden kesýär */
+                fun heard() = if (listening) m.from + player.currentPosition else -1L
+                TimeStep("Başy", m.from, { heard().takeIf { it >= 0 } ?: m.from }) { m = m.copy(from = it.coerceIn(0, m.to - 500)) }
+                TimeStep("Soňy", m.to, { heard().takeIf { it >= 0 } ?: m.to }) { m = m.copy(to = it.coerceIn(m.from + 500, maxOf(m.from + 500, m.durationMs))) }
+                if (!m.voice) FilterChip(m.duck, { m = m.copy(duck = !m.duck) }, { Text("Ses ýazgysynda peselsin") })
                 Text("Ses derejesi: ${(m.volume * 100).toInt()}%")
                 Slider(m.volume, { m = m.copy(volume = it) })
                 Text("Ses açylyşy: ${s(m.fadeIn)}")
