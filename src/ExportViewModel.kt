@@ -16,6 +16,7 @@ import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.TextureOverlay
 import com.google.common.collect.ImmutableList
 import android.content.Context
 import android.graphics.ImageDecoder
@@ -111,7 +112,7 @@ class ExportViewModel(app: Application) : AndroidViewModel(app) {
             }
             video += Presentation.createForWidthAndHeight(w, h,
                 if (project.fill) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT)
-            video += OverlayEffect(ImmutableList.of(overlay))
+            video += OverlayEffect(ImmutableList.of<TextureOverlay>(overlay))
             EditedMediaItem.Builder(it.mediaItem()).apply {
                 if (it.isImage) setDurationUs((it.endMs - it.startMs) * 1000).setFrameRate(fps)
             }.setEffects(Effects(audio, video)).build()
