@@ -87,6 +87,8 @@ internal suspend fun frame(context: Context, uri: String, ms: Long): Bitmap? {
                 r.getScaledFrameAtTime(ms * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 160, 160)
                     ?.also { cache.put(key, it) }
             } catch (e: Exception) { null } finally { r.release() }
+            /* file:// suratlaryň görnüşi belli däl: wideo kadry çykmasa, surat hökmünde okalýar */
+            ?: picture(context, uri, 160)?.also { cache.put(key, it) }
         }
     }
 }
@@ -150,7 +152,7 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
     val rows = maxOf(1, pack(p.texts, { it.start }, { it.end }).size) +
         maxOf(1, pack(p.stickers, { it.start }, { it.end }).size) + 1 +
         (if (p.musics.any { it.voice }) 1 else 0)
-    val needed = 88f + (if (p.clips.size > 1) 52f else 0f) + rows * 48f
+    val needed = 128f + (if (p.clips.size > 1) 52f else 0f) + rows * 48f
     val limit = maxOf(130f, LocalConfiguration.current.screenHeightDp * 0.4f)
     val timelineHeight = needed.coerceIn(130f, limit).dp
     val prefs = LocalContext.current.getSharedPreferences("ui", Context.MODE_PRIVATE)
@@ -173,7 +175,7 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
             }
             .verticalScroll(down).horizontalScroll(scroll)
     ) {
-        Column(Modifier.padding(start = half, end = half, top = 8.dp).width(dp(total)), Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(start = half, end = half, top = 8.dp, bottom = 40.dp).width(dp(total)), Arrangement.spacedBy(4.dp)) {
             /* Wagt çyzgyjy: diňe görünýän belgiler */
             Box(Modifier.fillMaxWidth().height(16.dp)) {
                 val step = kotlin.math.ceil(64f / zoom).toInt().coerceAtLeast(1)
@@ -220,6 +222,11 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
                                 color = Color.White, style = MaterialTheme.typography.labelSmall)
                         }
                     }
+                }
+                /* Soňky klipden soňky + : mazmun bilen süýşýär, hiç zady ýapmaýar */
+                Box(Modifier.offset(x = dp(total) + 8.dp, y = 4.dp).wrapContentWidth(Alignment.Start, unbounded = true)
+                    .size(48.dp).clip(RoundedCornerShape(10.dp)).background(Accent).clickable(onClick = addClip), Alignment.Center) {
+                    Icon(Icons.Default.Add, "Wideo ýa surat goş", Modifier.size(28.dp), tint = Ink)
                 }
                 dropAt?.let { Box(Modifier.offset(x = dp(it) - 2.dp).width(4.dp).fillMaxHeight().zIndex(2f).background(Color(0xFF7FE3C4))) }
             }
@@ -298,7 +305,7 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
     Box(Modifier.width(2.dp).height(timelineHeight).background(Color.White))
     /* Wideo goşmak: klip zolagynyň çepinde, dik aýlananda zolak bilen bile süýşýär */
     /* Timeline süýşýärkä (barmak bilen ýa oýnadylanda) düwme gizlenýär */
-    if (!user && !playing) Box(Modifier.matchParentSize().clipToBounds()) {
+    if (!user && !playing && scroll.value < 24 * density) Box(Modifier.matchParentSize().clipToBounds()) {
         Box(Modifier.offset(x = half - 72.dp, y = 32.dp - (down.value / density).dp).size(48.dp)
             .clip(RoundedCornerShape(10.dp)).background(Accent)
             .clickable(onClickLabel = "Wideo ýa surat goş", onClick = addClip), Alignment.Center) {
@@ -306,7 +313,7 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
         }
     }
     /* Bir barmak bilen ulaltmak */
-    Row(Modifier.align(Alignment.TopEnd).background(Color(0xCC000000), RoundedCornerShape(8.dp))) {
+    if (!user && !playing) Row(Modifier.align(Alignment.BottomStart).background(Color(0xCC000000), RoundedCornerShape(8.dp))) {
         listOf("−" to 0.7f, "+" to 1.4f).forEach { (sign, k) ->
             Box(Modifier.size(40.dp).clickable { onZoom((zoom * k).coerceIn(6f, 96f)) }, Alignment.Center) {
                 Text(sign, color = Color.White, style = MaterialTheme.typography.titleLarge)
@@ -314,7 +321,7 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
         }
     }
     if (hint && (p.clips.size > 1 || p.texts.isNotEmpty() || p.stickers.isNotEmpty())) Text("Süýşürmek üçin klipe, tekste ýa stikere uzak basyň  ✕",
-        Modifier.align(Alignment.BottomCenter).background(Color(0xCC000000)).clickable { closeHint() }
+        Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp).background(Color(0xCC000000)).clickable { closeHint() }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         color = Color.White, style = MaterialTheme.typography.labelSmall)
     }
