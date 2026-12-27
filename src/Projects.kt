@@ -42,7 +42,9 @@ data class Music(
     /* ses ýazgysy: aýdym bilen bile eşidilýär */
     val voice: Boolean = false,
     /* indiki saza ýa-da wideonyň ahyryna çenli gaýtalanýar */
-    val loop: Boolean = false
+    val loop: Boolean = false,
+    /* ses ýazgysy wagtynda peselýär */
+    val duck: Boolean = true
 ) {
     fun startIn(total: Long) = start.coerceIn(0, maxOf(0L, total - 500))
     fun lengthIn(total: Long) = minOf(to - from, total - startIn(total)).coerceAtLeast(0)
@@ -57,10 +59,16 @@ data class Sticker(
     val color: Int = 0xFFFFC107.toInt(), val x: Float = 0.5f, val y: Float = 0.4f, val size: Float = 0.25f,
     val image: String = "", val emoji: String = "", val anim: Int = 0
 )
-data class Project(val id: String, val name: String, val clips: List<Clip> = emptyList(), val texts: List<TextItem> = emptyList(), val musics: List<Music> = emptyList(), val stickers: List<Sticker> = emptyList(), val format: Int = 0, val fill: Boolean = false, val updated: Long = 0)
+data class Project(val id: String, val name: String, val clips: List<Clip> = emptyList(), val texts: List<TextItem> = emptyList(), val musics: List<Music> = emptyList(), val stickers: List<Sticker> = emptyList(), val format: Int = 0, val fill: Boolean = false, val updated: Long = 0, val muted: Boolean = false)
 
 /* Aydymlar bir-birinin ustune dusmeyar */
 data class Placed(val music: Music, val begin: Long, val length: Long)
+/* Ses ýazgysynyň daşynda aýdym 30%-e çenli ýuwaş peselýär */
+fun duckGain(voices: List<Placed>, at: Long): Float {
+    var near = 300L
+    for (v in voices) near = minOf(near, maxOf(v.begin - at, at - v.begin - v.length, 0L))
+    return 0.3f + 0.7f * near / 300f
+}
 fun Project.placed(total: Long, voice: Boolean = false): List<Placed> {
     var end = 0L
     val lane = musics.filter { it.voice == voice }.sortedBy { it.start }
@@ -112,11 +120,11 @@ class ProjectStore(context: Context) {
             }, (p.optJSONArray("musics") ?: JSONArray().apply { p.optJSONObject("music")?.let { put(it) } }).items { m ->
                 Music(m.getString("uri"), m.getString("name"), m.getLong("dur"), m.getLong("from"), m.getLong("to"),
                     m.getDouble("volume").toFloat(), m.getLong("fadeIn"), m.getLong("fadeOut"), m.optLong("at"),
-                    m.optLong("mid", System.nanoTime()), m.optBoolean("voice"), m.optBoolean("loop"))
+                    m.optLong("mid", System.nanoTime()), m.optBoolean("voice"), m.optBoolean("loop"), m.optBoolean("duck", true))
             }, p.optJSONArray("stickers").items { k ->
                 Sticker(k.getLong("id"), k.getInt("shape"), k.getLong("start"), k.getLong("end"), k.getInt("color"),
                     k.getDouble("x").toFloat(), k.getDouble("y").toFloat(), k.getDouble("size").toFloat(), k.optString("image"), k.optString("emoji"), k.optInt("anim"))
-            }, p.optInt("format"), p.optBoolean("fill"), p.optLong("upd"))
+            }, p.optInt("format"), p.optBoolean("fill"), p.optLong("upd"), p.optBoolean("muted"))
         }
     }
 
@@ -140,14 +148,14 @@ class ProjectStore(context: Context) {
             p.musics.forEach {
                 musics.put(JSONObject().put("uri", it.uri).put("name", it.name).put("dur", it.durationMs).put("from", it.from)
                     .put("to", it.to).put("volume", it.volume.toDouble()).put("fadeIn", it.fadeIn).put("fadeOut", it.fadeOut)
-                    .put("at", it.start).put("mid", it.id).put("voice", it.voice).put("loop", it.loop))
+                    .put("at", it.start).put("mid", it.id).put("voice", it.voice).put("loop", it.loop).put("duck", it.duck))
             }
             val stickers = JSONArray()
             p.stickers.forEach {
                 stickers.put(JSONObject().put("id", it.id).put("shape", it.shape).put("start", it.start).put("end", it.end)
                     .put("color", it.color).put("x", it.x.toDouble()).put("y", it.y.toDouble()).put("size", it.size.toDouble()).put("image", it.image).put("emoji", it.emoji).put("anim", it.anim))
             }
-            a.put(JSONObject().put("format", p.format).put("fill", p.fill).put("stickers", stickers).put("musics", musics).put("upd", p.updated).put("id", p.id).put("name", p.name).put("clips", c).put("texts", texts))
+            a.put(JSONObject().put("format", p.format).put("fill", p.fill).put("muted", p.muted).put("stickers", stickers).put("musics", musics).put("upd", p.updated).put("id", p.id).put("name", p.name).put("clips", c).put("texts", texts))
         }
         val bytes = a.toString().toByteArray()
         write(file, bytes)
