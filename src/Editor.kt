@@ -88,7 +88,7 @@ fun Editor(vm: EditorViewModel, project: Project) {
     val microphone = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
         if (it) vm.startRecording(recordAt) else vm.message = "Mikrofon rugsady berilmedi"
     }
-    val picturePicker = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) {
+    val picturePicker = rememberLauncherForActivityResult(PickVisualMedia()) {
         if (it != null) vm.importPicture(it, recordAt)
     }
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -185,7 +185,7 @@ fun Editor(vm: EditorViewModel, project: Project) {
     val before = project.clips.take(current).sumOf { it.lengthMs }
     Column(Modifier.fillMaxSize().background(Ink).systemBarsPadding()) {
         if (!full && !editing) Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Tool(Icons.Default.Close, "Ýap") { vm.open(null) }
+            Tool(Icons.AutoMirrored.Filled.ArrowBack, "Yza") { vm.open(null) }
             /* Ada basylsa uytgedilyar */
             Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable { renaming = true }.padding(start = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -313,14 +313,9 @@ fun Editor(vm: EditorViewModel, project: Project) {
                     if (tab == 1 && project.clips.getOrNull(current)?.isImage == true)
                         Text("Surat klipinde ses we tizlik ýok", Modifier.align(Alignment.CenterHorizontally),
                             color = Color(0xFF9A9AA2), style = MaterialTheme.typography.labelSmall)
-                    key(tab) {
-                    val bar = rememberScrollState()
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(20.dp), Alignment.Center) {
-                        if (bar.canScrollBackward) Text("‹", color = Accent, style = MaterialTheme.typography.titleLarge)
-                    }
-                    Row(Modifier.weight(1f).horizontalScroll(bar)) {
-                        val item = Modifier.width(72.dp).heightIn(min = 56.dp)
+                    /* Süýşürilmeýär: düwmeler ini deň paýlaşýar, hemmesi görünýär */
+                    Row(Modifier.fillMaxWidth()) {
+                        val item = Modifier.weight(1f).heightIn(min = 56.dp)
                         val video = project.clips.getOrNull(current)?.isImage != true
                         if (tab == 0) {
                             Action(Icons.Default.AspectRatio, "Ölçeg", modifier = item) { vm.beginChange(); format = true }
@@ -334,10 +329,10 @@ fun Editor(vm: EditorViewModel, project: Project) {
                                 vm.player.pause()
                                 microphone.launch(android.Manifest.permission.RECORD_AUDIO)
                             }
-                            Action(Icons.Default.Image, "Surat", modifier = item) {
+                            Action(Icons.Default.Image, "Logo goş", modifier = item) {
                                 recordAt = before + position
                                 vm.player.pause()
-                                picturePicker.launch(arrayOf("image/*"))
+                                picturePicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
                             }
                             Action(Icons.Default.Star, "Stiker", modifier = item) {
                                 val at = before + position
@@ -354,10 +349,6 @@ fun Editor(vm: EditorViewModel, project: Project) {
                             Action(Icons.Default.VolumeOff, if (project.muted) "Ses aç" else "Dymdyr", modifier = item) { vm.toggleMute() }
                         }
                     }
-                    Box(Modifier.width(20.dp), Alignment.Center) {
-                        if (bar.canScrollForward) Text("›", color = Accent, style = MaterialTheme.typography.titleLarge)
-                    }
-                    } }
                 }
             }
         }
