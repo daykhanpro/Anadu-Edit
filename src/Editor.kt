@@ -12,7 +12,9 @@ import androidx.compose.foundation.rememberScrollState
 import com.anadu.edit.data.Sticker
 import com.anadu.edit.stickerNames
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
@@ -58,7 +60,7 @@ private fun Action(icon: ImageVector, label: String, enabled: Boolean = true, mo
 
 @Composable
 fun Editor(vm: EditorViewModel, project: Project) {
-    val picker = rememberLauncherForActivityResult(OpenMultipleDocuments()) { if (it.isNotEmpty()) vm.import(it) }
+    val picker = rememberLauncherForActivityResult(PickMultipleVisualMedia()) { if (it.isNotEmpty()) vm.import(it) }
     var zoom by rememberSaveable { mutableFloatStateOf(24f) }
     var current by remember { mutableIntStateOf(0) }
     var position by remember { mutableLongStateOf(0L) }
@@ -200,7 +202,7 @@ fun Editor(vm: EditorViewModel, project: Project) {
             Column(Modifier.fillMaxWidth().weight(1f), Arrangement.Center, Alignment.CenterHorizontally) {
                 Text("Başlamak üçin wideo ýa surat goşuň", Modifier.padding(16.dp),
                     style = MaterialTheme.typography.titleMedium)
-                Button({ picker.launch(arrayOf("video/*", "image/*")) }, shape = RoundedCornerShape(10.dp)) {
+                Button({ picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) }, shape = RoundedCornerShape(10.dp)) {
                     Icon(Icons.Default.Add, null); Text("  Wideo ýa surat goş")
                 }
                 if (vm.canUndo) TextButton({ vm.undo() }) {
@@ -321,7 +323,7 @@ fun Editor(vm: EditorViewModel, project: Project) {
                         val item = Modifier.width(72.dp).heightIn(min = 56.dp)
                         val video = project.clips.getOrNull(current)?.isImage != true
                         if (tab == 0) {
-                            Action(Icons.Default.Add, "Wideo", modifier = item) { picker.launch(arrayOf("video/*", "image/*")) }
+                            Action(Icons.Default.Add, "Wideo", modifier = item) { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) }
                             Action(Icons.Default.TextFields, "Tekst", modifier = item) {
                                 val at = before + position
                                 vm.draft = TextItem(System.currentTimeMillis(), "", at, at + 3000)
