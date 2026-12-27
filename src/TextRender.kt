@@ -7,53 +7,107 @@ import com.anadu.edit.data.TextItem
 import kotlin.math.abs
 import kotlin.math.sin
 
-/* Saýlaw çarçuwasy üçin teksttiň tutýan ýeri */
-fun textBounds(w: Int, h: Int, t: TextItem): android.graphics.RectF {
+val fontNames = listOf("sans-serif", "serif", "monospace", "cursive",
+    "sans-serif-condensed", "casual", "serif-monospace", "sans-serif-smallcaps")
+
+/* Ýazuw maşyny: şu wagta çenli näçe harp görünýär */
+fun typedCount(t: TextItem, dt: Long): Int {
+    val n = t.text.codePointCount(0, t.text.length).coerceAtLeast(1)
+    val step = minOf(70L, maxOf(1L, (t.end - t.start) * 6 / 10 / n))
+    return (dt / step).toInt().coerceIn(0, n)
+}
+
+private class Block(val paint: Paint, val lines: List<String>, val widths: List<Float>,
+    val width: Float, val left: Float, val first: Float, val step: Float) {
+    val top get() = first - paint.textSize
+    val bottom get() = first + step * (lines.size - 1) + paint.textSize * 0.3f
+}
+
+private fun layout(w: Int, h: Int, t: TextItem): Block {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     paint.typeface = Typeface.create(fontNames[t.font], Typeface.BOLD)
     paint.textSize = t.size * minOf(w, h)
-    val full = paint.measureText(t.text)
-    if (full > w * 0.94f) paint.textSize *= w * 0.94f / full
-    val width = paint.measureText(t.text)
-    val x = (w - width) / 2 + (t.x - 0.5f) * w
-    val y = t.y * h
-    return android.graphics.RectF(x - 8, y - paint.textSize - 4, x + width + 8, y + paint.textSize * 0.3f + 4)
+    paint.letterSpacing = t.spacing
+    val lines = t.text.split('\n')
+    fun measure() = lines.map { line -> line.codePoints().toArray().fold(0f) { sum, c -> sum + paint.measureText(String(Character.toChars(c))) } }
+    var widths = measure()
+    val full = widths.maxOrNull() ?: 0f
+    if (full > w * 0.94f) { paint.textSize *= w * 0.94f / full; widths = measure() }
+    val width = widths.maxOrNull() ?: 0f
+    val step = paint.textSize * 1.3f
+    return Block(paint, lines, widths, width, (w - width) / 2 + (t.x - 0.5f) * w, t.y * h - step * (lines.size - 1) / 2, step)
 }
 
-val fontNames = listOf("sans-serif", "serif", "monospace", "cursive",
-    "sans-serif-condensed", "casual", "serif-monospace", "sans-serif-smallcaps")
+/* Saýlaw çarçuwasy üçin teksttiň tutýan ýeri */
+fun textBounds(w: Int, h: Int, t: TextItem): android.graphics.RectF {
+    val b = layout(w, h, t)
+    val r = android.graphics.RectF(b.left - 8, b.top - 4, b.left + b.width + 8, b.bottom + 4)
+    if (t.rotation != 0f) android.graphics.Matrix().apply { setRotate(t.rotation, r.centerX(), r.centerY()) }.mapRect(r)
+    return r
+}
 
 /* Preview we export üçin ýeke-täk çyzyjy */
 fun drawTexts(canvas: Canvas, w: Int, h: Int, texts: List<TextItem>, ms: Long) {
     texts.filter { ms >= it.start && ms < it.end }.forEach { t ->
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.typeface = Typeface.create(fontNames[t.font], Typeface.BOLD)
-        paint.textSize = t.size * minOf(w, h)
-        val full = paint.measureText(t.text)
-        if (full > w * 0.94f) paint.textSize *= w * 0.94f / full
+        val b = layout(w, h, t)
+        val paint = b.paint
         val ts = paint.textSize
-        var x = (w - paint.measureText(t.text)) / 2 + (t.x - 0.5f) * w
         val dt = ms - t.start
-        val alpha = if (t.anim == 1) (minOf(dt, t.end - ms) / 400f).coerceIn(0f, 1f) else 1f
+        val fade = if (t.anim == 1) (minOf(dt, t.end - ms) / 400f).coerceIn(0f, 1f) else 1f
+        val alpha = fade * t.opacity
+        val cx = b.left + b.width / 2
+        val cy = (b.top + b.bottom) / 2
+        canvas.save()
+        canvas.rotate(t.rotation, cx, cy)
+        val p = (dt / 400f).coerceIn(0f, 1f)
+        val ease = 1f - (1f - p) * (1f - p)
+        when (t.anim) {
+            5 -> (if (p < 0.7f) p / 0.7f * 1.15f else 1.15f - (p - 0.7f) / 0.3f * 0.15f).let { canvas.scale(it, it, cx, cy) }
+            6 -> canvas.translate(-(1f - ease) * (b.left + b.width), 0f)
+            7 -> canvas.translate(0f, (1f - ease) * (h - b.top))
+        }
+        val typed = if (t.anim == 4) typedCount(t, dt) else Int.MAX_VALUE
+        var i = 0
         var word = 0
-        t.text.codePoints().toArray().forEachIndexed { i, code ->
-            val ch = String(Character.toChars(code))
-            val width = paint.measureText(ch)
-            val span = t.words.getOrNull(word)
-            if (ch == " ") word++
-            if (span == null || dt in span.from until span.to) {
-                val dy = when (t.anim) {
-                    2 -> sin(dt / 150f + i * 0.6f) * ts * 0.2f
-                    3 -> -abs(sin(dt / 220f + i * 0.35f)) * ts * 0.35f
-                    else -> 0f
+        var inWord = false
+        b.lines.forEachIndexed { n, line ->
+            val base = b.first + b.step * n
+            var x = b.left + (b.width - b.widths[n]) * t.align / 2
+            val chars = mutableListOf<Triple<String, Float, Float>>()
+            var from = Float.MAX_VALUE
+            var to = -Float.MAX_VALUE
+            line.codePoints().toArray().forEach { code ->
+                val ch = String(Character.toChars(code))
+                val width = paint.measureText(ch)
+                val space = ch == " "
+                if (space && inWord) { word++; inWord = false }
+                if (!space) inWord = true
+                val span = t.words.getOrNull(word)
+                if (i < typed && (span == null || dt in span.from until span.to)) {
+                    val dy = when (t.anim) {
+                        2 -> sin(dt / 150f + i * 0.6f) * ts * 0.2f
+                        3 -> -abs(sin(dt / 220f + i * 0.35f)) * ts * 0.35f
+                        else -> 0f
+                    }
+                    chars += Triple(ch, x, base + dy)
+                    from = minOf(from, x)
+                    to = maxOf(to, x + width)
                 }
-                val y = t.y * h + dy
-                if (t.bg != 0) {
-                    paint.color = t.bg
-                    paint.alpha = (255 * alpha).toInt()
-                    canvas.drawRect(x, y - ts, x + width + 1, y + ts * 0.3f, paint)
-                }
-                val shade = (0xAA * alpha).toInt() shl 24
+                x += width
+                i++
+            }
+            if (inWord) { word++; inWord = false }
+            i++
+            if (t.bg != 0 && chars.isNotEmpty()) {
+                paint.style = Paint.Style.FILL
+                paint.color = t.bg
+                paint.alpha = (255 * alpha).toInt()
+                val pad = if (t.round) ts * 0.3f else 1f
+                val radius = if (t.round) ts * 0.35f else 0f
+                canvas.drawRoundRect(from - pad, base - ts, to + pad, base + ts * 0.3f, radius, radius, paint)
+            }
+            val shade = (0xAA * alpha).toInt() shl 24
+            chars.forEach { (ch, cxChar, y) ->
                 if (t.outline != 0) {
                     paint.style = Paint.Style.STROKE
                     paint.strokeWidth = ts * 0.12f
@@ -61,17 +115,17 @@ fun drawTexts(canvas: Canvas, w: Int, h: Int, texts: List<TextItem>, ms: Long) {
                     paint.color = t.outline
                     paint.alpha = (255 * alpha).toInt()
                     if (t.shadow) paint.setShadowLayer(ts * 0.08f, ts * 0.06f, ts * 0.06f, shade)
-                    canvas.drawText(ch, x, y, paint)
+                    canvas.drawText(ch, cxChar, y, paint)
                     paint.clearShadowLayer()
-                    paint.style = Paint.Style.FILL
                 }
+                paint.style = Paint.Style.FILL
                 paint.color = t.color
                 paint.alpha = (255 * alpha).toInt()
                 if (t.shadow && t.outline == 0) paint.setShadowLayer(ts * 0.08f, ts * 0.06f, ts * 0.06f, shade)
-                canvas.drawText(ch, x, y, paint)
+                canvas.drawText(ch, cxChar, y, paint)
                 paint.clearShadowLayer()
             }
-            x += width
         }
+        canvas.restore()
     }
 }
