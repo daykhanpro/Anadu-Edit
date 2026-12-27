@@ -149,7 +149,7 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
         maxOf(1, pack(p.stickers, { it.start }, { it.end }).size) + 1 +
         (if (p.musics.any { it.voice }) 1 else 0)
     val needed = 88f + (if (p.clips.size > 1) 52f else 0f) + rows * 34f
-    val limit = maxOf(130f, LocalConfiguration.current.screenHeightDp * 0.28f)
+    val limit = maxOf(130f, LocalConfiguration.current.screenHeightDp * 0.36f)
     val timelineHeight = needed.coerceIn(130f, limit).dp
     val prefs = LocalContext.current.getSharedPreferences("ui", Context.MODE_PRIVATE)
     var hint by remember { mutableStateOf(prefs.getBoolean("moveHint", true)) }
