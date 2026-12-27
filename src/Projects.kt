@@ -60,7 +60,8 @@ data class Music(
 data class Sticker(
     val id: Long, val shape: Int, val start: Long, val end: Long,
     val color: Int = 0xFFFFC107.toInt(), val x: Float = 0.5f, val y: Float = 0.4f, val size: Float = 0.25f,
-    val image: String = "", val emoji: String = "", val anim: Int = 0
+    val image: String = "", val emoji: String = "", val anim: Int = 0,
+    val animSpeed: Float = 1f, val label: String = ""
 )
 data class Project(val id: String, val name: String, val clips: List<Clip> = emptyList(), val texts: List<TextItem> = emptyList(), val musics: List<Music> = emptyList(), val stickers: List<Sticker> = emptyList(), val format: Int = 0, val fill: Boolean = false, val updated: Long = 0, val muted: Boolean = false)
 
@@ -127,7 +128,7 @@ class ProjectStore(context: Context) {
                     m.optLong("mid", System.nanoTime()), m.optBoolean("voice"), m.optBoolean("loop"), m.optBoolean("duck", true))
             }, p.optJSONArray("stickers").items { k ->
                 Sticker(k.getLong("id"), k.getInt("shape"), k.getLong("start"), k.getLong("end"), k.getInt("color"),
-                    k.getDouble("x").toFloat(), k.getDouble("y").toFloat(), k.getDouble("size").toFloat(), k.optString("image"), k.optString("emoji"), k.optInt("anim"))
+                    k.getDouble("x").toFloat(), k.getDouble("y").toFloat(), k.getDouble("size").toFloat(), k.optString("image"), k.optString("emoji"), k.optInt("anim"), k.optDouble("asp", 1.0).toFloat(), k.optString("lb"))
             }, p.optInt("format"), p.optBoolean("fill"), p.optLong("upd"), p.optBoolean("muted"))
         }
     }
@@ -158,7 +159,7 @@ class ProjectStore(context: Context) {
             val stickers = JSONArray()
             p.stickers.forEach {
                 stickers.put(JSONObject().put("id", it.id).put("shape", it.shape).put("start", it.start).put("end", it.end)
-                    .put("color", it.color).put("x", it.x.toDouble()).put("y", it.y.toDouble()).put("size", it.size.toDouble()).put("image", it.image).put("emoji", it.emoji).put("anim", it.anim))
+                    .put("color", it.color).put("x", it.x.toDouble()).put("y", it.y.toDouble()).put("size", it.size.toDouble()).put("image", it.image).put("emoji", it.emoji).put("anim", it.anim).put("asp", it.animSpeed.toDouble()).put("lb", it.label))
             }
             a.put(JSONObject().put("format", p.format).put("fill", p.fill).put("muted", p.muted).put("stickers", stickers).put("musics", musics).put("upd", p.updated).put("id", p.id).put("name", p.name).put("clips", c).put("texts", texts))
         }
