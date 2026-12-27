@@ -4,6 +4,7 @@ package com.anadu.edit.ui
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.Typeface
 import androidx.compose.material3.*
@@ -48,6 +49,43 @@ internal fun Swatches(list: List<Int>, selected: Int, onSelect: (Int) -> Unit) =
     }
 
 private val fontLabels = listOf("Adaty", "Serif", "Mono", "Golýazma", "Dar", "Erkin", "Mono serif", "Kiçi baş harp")
+private val animLabels = listOf("Ýok", "Ýuwaş", "Tolkun", "Böküş", "Maşynka", "Ulalyp", "Gapdaldan", "Aşakdan")
+
+/* Taýýar stil: harp, fon, kontur, kölege, tegelek */
+private class Style(val color: Int, val bg: Int, val outline: Int, val shadow: Boolean, val round: Boolean)
+private val styles = listOf(
+    Style(-1, 0, 0, true, false), Style(0xFFFFC107.toInt(), 0, 0xFF000000.toInt(), false, false),
+    Style(-1, 0xFF000000.toInt(), 0, false, true), Style(0xFF000000.toInt(), -1, 0, false, true),
+    Style(-1, 0, 0xFF1E88E5.toInt(), true, false), Style(-1, 0xFFE53935.toInt(), 0, false, true),
+    Style(-1, 0, 0xFFEC407A.toInt(), true, false), Style(0xFF00BCD4.toInt(), 0, -1, true, false))
+
+/* Netijäniň kiçi nusgasy */
+@Composable
+private fun Sample(item: TextItem, selected: Boolean, label: String?, ms: Long = 1000, onClick: () -> Unit) =
+    Column(Modifier.width(76.dp).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Canvas(Modifier.size(72.dp, 48.dp).background(Color(0xFF55555C), RoundedCornerShape(8.dp))
+            .border(if (selected) 3.dp else 0.dp, if (selected) Accent else Color.Transparent, RoundedCornerShape(8.dp))) {
+            drawIntoCanvas {
+                drawTexts(it.nativeCanvas, size.width.toInt(), size.height.toInt(), listOf(item.copy(text = "Aa",
+                    start = 0, end = 2000, words = emptyList(), x = 0.5f, y = 0.68f, size = 0.5f, rotation = 0f,
+                    opacity = 1f, spacing = 0f)), ms)
+            }
+        }
+        if (label != null) Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+    }
+
+/* Öz reňkiňi saýlamak */
+@Composable
+private fun Mixer(color: Int, set: (Int) -> Unit) {
+    val hsv = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(if (color == 0) -65536 else color, it) } }
+    var h by remember { mutableFloatStateOf(hsv[0]) }
+    var sat by remember { mutableFloatStateOf(hsv[1]) }
+    var v by remember { mutableFloatStateOf(hsv[2]) }
+    fun send() = set(android.graphics.Color.HSVToColor(floatArrayOf(h, sat, v)))
+    Text("Reňk"); Slider(h, { h = it; send() }, valueRange = 0f..360f)
+    Text("Doýgunlyk"); Slider(sat, { sat = it; send() })
+    Text("Ýagtylyk"); Slider(v, { v = it; send() })
+}
 
 @Composable
 fun TextDialog(vm: EditorViewModel, t: TextItem, total: Long) {
@@ -56,9 +94,12 @@ fun TextDialog(vm: EditorViewModel, t: TextItem, total: Long) {
     var cut by remember { mutableStateOf(false) }
     /* Stil: 0 harp, 1 fon, 2 kontur renki */
     var part by remember { mutableIntStateOf(0) }
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.45f).dp
+    var custom by remember { mutableStateOf(false) }
+    var setting by remember { mutableIntStateOf(0) }
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.4f).dp
     fun set(n: TextItem) { vm.draft = n }
-    val words = t.text.trim().split(Regex("\\s+"))
+    fun split(s: String) = s.trim().split(Regex("\\s+"))
+    val words = split(t.text)
     val length = t.end - t.start
     val max = maxOf(total, t.end).toFloat()
     val saved = vm.current?.texts?.find { it.id == t.id }
@@ -67,8 +108,8 @@ fun TextDialog(vm: EditorViewModel, t: TextItem, total: Long) {
         onDismissRequest = { vm.draft = null },
         changed = if (saved == null) t.text.isNotBlank() else saved != t,
         title = {
-            TabRow(selectedTabIndex = tab, containerColor = Panel) {
-                listOf("Tekst", "Stil", "Wagt").forEachIndexed { i, n -> Tab(tab == i, { tab = i }, text = { Text(n) }) }
+            ScrollableTabRow(selectedTabIndex = tab, containerColor = Panel, edgePadding = 0.dp) {
+                listOf("Klawiatura", "Stil", "Şrift", "Animasiýa", "Wagt").forEachIndexed { i, n -> Tab(tab == i, { tab = i }, text = { Text(n) }) }
             }
         },
         text = {
@@ -76,34 +117,54 @@ fun TextDialog(vm: EditorViewModel, t: TextItem, total: Long) {
                 when (tab) {
                     0 -> {
                         OutlinedTextField(t.text, {
-                            cut = it.length > 60
-                            val s = it.replace('\n', ' ').take(60)
-                            val same = s.trim().split(Regex("\\s+")).size == words.size
-                            set(t.copy(text = s, words = if (same) t.words else emptyList()))
-                        }, label = { Text("Tekst") }, isError = cut, supportingText = {
-                            Text(if (cut) "Iň köp 60 harp: artygy kesildi" else "${t.text.length}/60")
+                            cut = it.length > 200 || it.count { c -> c == '\n' } > 5
+                            val s = it.take(200).split('\n').take(6).joinToString("\n")
+                            set(t.copy(text = s, words = if (split(s).size == words.size) t.words else emptyList()))
+                        }, Modifier.fillMaxWidth(), label = { Text("Tekst") }, maxLines = 4, isError = cut, supportingText = {
+                            Text(if (cut) "Iň köp 200 harp we 6 setir" else "${t.text.length}/200")
                         })
-                        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
-                            fontNames.forEachIndexed { i, name ->
-                                val family = remember(name) {
-                                    FontFamily(Typeface(android.graphics.Typeface.create(name, android.graphics.Typeface.BOLD)))
-                                }
-                                FilterChip(t.font == i, { set(t.copy(font = i)) }, { Text(fontLabels[i], fontFamily = family) })
-                            }
-                        }
-                        Chips(listOf("Hereketsiz", "Ýuwaş çykyş", "Tolkun", "Böküş"), t.anim) { set(t.copy(anim = it)) }
+                        Chips(listOf("Çepe", "Merkeze", "Saga"), t.align) { set(t.copy(align = it)) }
                     }
                     1 -> {
-                        Chips(listOf("Harp reňki", "Fon", "Kontur"), part) { part = it }
-                        when (part) {
-                            0 -> Swatches(colors, t.color) { set(t.copy(color = it)) }
-                            1 -> Swatches(listOf(0) + colors, t.bg) { set(t.copy(bg = it)) }
-                            else -> Swatches(listOf(0) + colors, t.outline) { set(t.copy(outline = it)) }
+                        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) {
+                            styles.forEach { s ->
+                                val styled = t.copy(color = s.color, bg = s.bg, outline = s.outline, shadow = s.shadow, round = s.round)
+                                Sample(styled.copy(anim = 0), styled == t, null) { custom = false; set(styled) }
+                            }
                         }
-                        FilterChip(t.shadow, { set(t.copy(shadow = !t.shadow)) }, { Text("Kölege") })
-                        Text("Ölçeg"); Slider(t.size, { set(t.copy(size = it)) }, valueRange = 0.04f..0.18f)
-                        Text("Kese ýeri"); Slider(t.x, { set(t.copy(x = it)) })
-                        Text("Beýikligi"); Slider(t.y, { set(t.copy(y = it)) }, valueRange = 0.05f..0.95f)
+                        Chips(listOf("Harp reňki", "Fon", "Kontur"), part) { part = it; custom = false }
+                        val color = when (part) { 0 -> t.color; 1 -> t.bg; else -> t.outline }
+                        fun paint(c: Int) = set(when (part) { 0 -> t.copy(color = c); 1 -> t.copy(bg = c); else -> t.copy(outline = c) })
+                        Swatches(if (part == 0) colors else listOf(0) + colors, color) { custom = false; paint(it) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(custom, { custom = !custom }, { Text("Öz reňkim") })
+                            FilterChip(t.shadow, { set(t.copy(shadow = !t.shadow)) }, { Text("Kölege") })
+                            FilterChip(t.round, { set(t.copy(round = !t.round)) }, { Text("Tegelek fon") })
+                        }
+                        if (custom) key(part) { Mixer(color) { paint(it) } }
+                        Chips(listOf("Ölçeg", "Aralyk", "Aýdyňlyk", "Aýlaw", "Kese", "Dik"), setting) { setting = it }
+                        when (setting) {
+                            0 -> Slider(t.size, { set(t.copy(size = it)) }, valueRange = 0.04f..0.18f)
+                            1 -> Slider(t.spacing, { set(t.copy(spacing = it)) }, valueRange = 0f..0.5f)
+                            2 -> Slider(t.opacity, { set(t.copy(opacity = it)) }, valueRange = 0.1f..1f)
+                            3 -> Slider(t.rotation, { set(t.copy(rotation = if (kotlin.math.abs(it) < 4f) 0f else it)) }, valueRange = -180f..180f)
+                            4 -> Slider(t.x, { set(t.copy(x = it)) })
+                            else -> Slider(t.y, { set(t.copy(y = it)) }, valueRange = 0.05f..0.95f)
+                        }
+                    }
+                    2 -> fontNames.indices.chunked(4).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                            row.forEach { i -> Sample(t.copy(font = i, anim = 0), t.font == i, fontLabels[i]) { set(t.copy(font = i)) } }
+                        }
+                    }
+                    3 -> {
+                        var clock by remember { mutableLongStateOf(0L) }
+                        LaunchedEffect(Unit) { while (true) { clock = (clock + 50) % 2000; kotlinx.coroutines.delay(50) } }
+                        animLabels.indices.chunked(4).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                                row.forEach { i -> Sample(t.copy(anim = i), t.anim == i, animLabels[i], clock) { set(t.copy(anim = i)) } }
+                            }
+                        }
                     }
                     else -> {
                         Text("Tekst: %.1f – %.1f s".format(t.start / 1000f, t.end / 1000f))
@@ -133,7 +194,8 @@ fun TextDialog(vm: EditorViewModel, t: TextItem, total: Long) {
         },
         confirmButton = {
             TextButton({
-                vm.saveText(t.copy(text = words.joinToString(" ")))
+                val clean = t.text.split('\n').joinToString("\n") { it.trim().replace(Regex(" +"), " ") }.trim()
+                vm.saveText(t.copy(text = clean))
                 vm.draft = null
             }, enabled = t.text.isNotBlank()) { Text("Ýatda sakla") }
         },
