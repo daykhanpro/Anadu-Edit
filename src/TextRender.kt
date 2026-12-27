@@ -53,20 +53,29 @@ fun drawTexts(canvas: Canvas, w: Int, h: Int, texts: List<TextItem>, ms: Long) {
         val paint = b.paint
         val ts = paint.textSize
         val dt = ms - t.start
-        val fade = if (t.anim == 1) (minOf(dt, t.end - ms) / 400f).coerceIn(0f, 1f) else 1f
-        val alpha = fade * t.opacity
+        /* Animasiýanyň wagty: tizlige görä */
+        val at = (dt * t.animSpeed).toLong()
+        val fade = if (t.anim == 1) (minOf(dt, t.end - ms) * t.animSpeed / 400f).coerceIn(0f, 1f) else 1f
+        val blink = if (t.anim == 13 && at % 800 >= 500) 0.15f else 1f
+        val alpha = fade * blink * t.opacity
         val cx = b.left + b.width / 2
         val cy = (b.top + b.bottom) / 2
         canvas.save()
         canvas.rotate(t.rotation, cx, cy)
-        val p = (dt / 400f).coerceIn(0f, 1f)
+        val p = (at / 400f).coerceIn(0f, 1f)
         val ease = 1f - (1f - p) * (1f - p)
         when (t.anim) {
             5 -> (if (p < 0.7f) p / 0.7f * 1.15f else 1.15f - (p - 0.7f) / 0.3f * 0.15f).let { canvas.scale(it, it, cx, cy) }
             6 -> canvas.translate(-(1f - ease) * (b.left + b.width), 0f)
             7 -> canvas.translate(0f, (1f - ease) * (h - b.top))
+            8 -> canvas.rotate(sin(at / 200f) * 6f, cx, cy)
+            9 -> (1f + sin(at / 160f) * 0.08f).let { canvas.scale(it, it, cx, cy) }
+            10 -> canvas.translate(0f, -(1f - ease) * b.bottom)
+            11 -> { canvas.rotate((1f - ease) * -180f, cx, cy); canvas.scale(ease, ease, cx, cy) }
+            12 -> canvas.translate(sin(at / 23f) * ts * 0.06f, sin(at / 31f) * ts * 0.06f)
+            14 -> canvas.translate((1f - ease) * (w - b.left), 0f)
         }
-        val typed = if (t.anim == 4) typedCount(t, dt) else Int.MAX_VALUE
+        val typed = if (t.anim == 4) typedCount(t, at) else Int.MAX_VALUE
         var i = 0
         var word = 0
         var inWord = false
@@ -85,8 +94,8 @@ fun drawTexts(canvas: Canvas, w: Int, h: Int, texts: List<TextItem>, ms: Long) {
                 val span = t.words.getOrNull(word)
                 if (i < typed && (span == null || dt in span.from until span.to)) {
                     val dy = when (t.anim) {
-                        2 -> sin(dt / 150f + i * 0.6f) * ts * 0.2f
-                        3 -> -abs(sin(dt / 220f + i * 0.35f)) * ts * 0.35f
+                        2 -> sin(at / 150f + i * 0.6f) * ts * 0.2f
+                        3 -> -abs(sin(at / 220f + i * 0.35f)) * ts * 0.35f
                         else -> 0f
                     }
                     chars += Triple(ch, x, base + dy)
@@ -101,7 +110,7 @@ fun drawTexts(canvas: Canvas, w: Int, h: Int, texts: List<TextItem>, ms: Long) {
             if (t.bg != 0 && chars.isNotEmpty()) {
                 paint.style = Paint.Style.FILL
                 paint.color = t.bg
-                paint.alpha = (255 * alpha).toInt()
+                paint.alpha = (android.graphics.Color.alpha(t.bg) * alpha).toInt()
                 val pad = if (t.round) ts * 0.3f else 1f
                 val radius = if (t.round) ts * 0.35f else 0f
                 canvas.drawRoundRect(from - pad, base - ts, to + pad, base + ts * 0.3f, radius, radius, paint)
