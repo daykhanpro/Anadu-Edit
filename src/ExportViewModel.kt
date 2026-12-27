@@ -214,7 +214,7 @@ class ExportViewModel(app: Application) : AndroidViewModel(app) {
 
 fun videoSize(context: Context, project: Project, side: Int): Pair<Int, Int> {
     val ratio = when (project.format) {
-        1 -> 9f / 16; 2 -> 16f / 9; 3 -> 1f; 4 -> 4f / 5
+        1 -> 9f / 16; 2 -> 16f / 9; 3 -> 1f; 4 -> 4f / 5; 5 -> 3f / 4
         else -> sourceRatio(context, project.clips.first())
     }
     fun even(v: Float) = (v / 2).roundToInt() * 2
