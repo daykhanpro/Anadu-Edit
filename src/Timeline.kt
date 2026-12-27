@@ -269,13 +269,13 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
             if (placed.isNotEmpty()) Track { placed.forEachIndexed { i, item -> key(item.music.id) {
                 val m = item.music
                 val begin = item.begin
-                val prevEnd = placed.getOrNull(i - 1)?.let { it.begin + it.length } ?: 0L
+                val prevEnd = placed.getOrNull(i - 1)?.let { it.begin + if (it.music.loop) 500L else it.length } ?: 0L
                 val nextBegin = placed.getOrNull(i + 1)?.begin ?: total
                 Lane(if (voice) Color(0xFF2F6B3A) else Color(0xFF23566B), "\u266a " + m.name, dp(begin), dp(item.length), Triple(item, prevEnd to nextBegin, zoom),
                     { vm.selected = m.id }, vm.selected == m.id, scroll, { a, b ->
                     val end = m.from + item.length
                     vm.setMusic(m.id,
-                        if (a != 0f && b != 0f) m.copy(start = snap(begin + ms(a)).coerceIn(prevEnd, maxOf(prevEnd, nextBegin - item.length)))
+                        if (m.loop || (a != 0f && b != 0f)) m.copy(start = snap(begin + ms(a)).coerceIn(prevEnd, maxOf(prevEnd, nextBegin - if (m.loop) 500L else item.length)))
                         else if (a != 0f) {
                             val d = ms(a).coerceIn(-minOf(m.from, begin - prevEnd), maxOf(0L, end - m.from - 500))
                             m.copy(from = m.from + d, start = begin + d)
