@@ -184,7 +184,7 @@ fun Preview(vm: EditorViewModel, project: Project, modifier: Modifier, onTap: ()
                                 is TextItem -> m.copy(x = (m.x + dx).coerceIn(0f, 1f), y = (m.y + dy).coerceIn(0.05f, 0.95f),
                                     size = (m.size * zoom).coerceIn(0.04f, 0.18f))
                                 is Sticker -> m.copy(x = (m.x + dx).coerceIn(0f, 1f), y = (m.y + dy).coerceIn(0f, 1f),
-                                    size = (m.size * zoom).coerceIn(0.08f, 0.6f))
+                                    size = (m.size * zoom).coerceIn(0.08f, 1f))
                                 else -> m
                             }
                             if (!editing) vm.moving = item
