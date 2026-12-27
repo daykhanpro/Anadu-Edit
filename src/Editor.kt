@@ -193,7 +193,6 @@ fun Editor(vm: EditorViewModel, project: Project) {
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Icon(Icons.Default.Edit, "Adyny üýtget", Modifier.padding(start = 4.dp).size(16.dp))
             }
-            TextButton({ vm.beginChange(); format = true }) { Text(listOf("Asyl", "9:16", "16:9", "1:1", "4:5")[project.format], maxLines = 1) }
             Button({ vm.stopRecording(); vm.player.pause(); exporting = true }, Modifier.height(48.dp).padding(end = 8.dp),
                 enabled = clip != null, shape = RoundedCornerShape(6.dp),
                 contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Eksport") }
@@ -324,6 +323,7 @@ fun Editor(vm: EditorViewModel, project: Project) {
                         val video = project.clips.getOrNull(current)?.isImage != true
                         if (tab == 0) {
                             Action(Icons.Default.Add, "Wideo", modifier = item) { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) }
+                            Action(Icons.Default.AspectRatio, "Ölçeg", modifier = item) { vm.beginChange(); format = true }
                             Action(Icons.Default.TextFields, "Tekst", modifier = item) {
                                 val at = before + position
                                 vm.draft = TextItem(System.currentTimeMillis(), "", at, at + 3000)
