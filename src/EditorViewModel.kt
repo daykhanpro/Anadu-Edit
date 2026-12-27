@@ -289,26 +289,38 @@ class EditorViewModel(app: Application, private val state: SavedStateHandle) : A
     /* Aydym calsylanda saklanjak ses sazlamalary */
     var keepSound: Music? = null
 
-    fun importMusic(uri: Uri, replace: Long? = null) {
+    fun importMusic(uri: Uri, replace: Long? = null, at: Long = 0) {
         val id = openId ?: return
         viewModelScope.launch {
             val clip = withContext(Dispatchers.IO) { readClip(uri) }
             val p = current
             if (clip == null) { message = "Ses faylyny açyp bolmady"; return@launch }
+            val sound = clip.mime.isEmpty() && withContext(Dispatchers.IO) { hasAudio(Uri.parse(clip.uri)) }
+            if (!sound) { message = "Bu faýlda ses ýok"; return@launch }
             if (p == null || openId != id) return@launch
             val old = p.musics.find { it.id == replace }
             val total = p.clips.sumOf { it.lengthMs }
-            val start = old?.start ?: (p.placed(total).maxOfOrNull { it.begin + it.length } ?: 0L)
-            if (old == null && p.musics.any { !it.voice } && start > total - 500) {
-                message = "Saz üçin boş yer ýok: öňki aýdymy gysgaldyň"; return@launch
-            }
+            val start = old?.start ?: at.coerceIn(0, maxOf(0L, total - 500))
             var music = Music(clip.uri, clip.name, clip.durationMs, start = start)
             if (old != null) {
                 val from = keepSound?.takeIf { it.id == old.id } ?: old
-                music = music.copy(id = old.id, volume = from.volume, fadeIn = from.fadeIn, fadeOut = from.fadeOut, voice = old.voice)
+                music = music.copy(id = old.id, volume = from.volume, fadeIn = from.fadeIn, fadeOut = from.fadeOut, voice = old.voice, loop = old.loop)
             }
-            commit(p.copy(musics = p.musics.filterNot { it.id == replace } + music))
+            val changed = p.copy(musics = p.musics.filterNot { it.id == replace } + music)
+            /* Täze saz başga sazy wideodan daşary süýşürmeli däl */
+            if (old == null && changed.placed(total).size <= p.placed(total).size) {
+                message = "Saz üçin boş ýer ýok: başga ýeri saýlaň ýa-da sazy gysgaldyň"; return@launch
+            }
+            commit(changed)
         }
+    }
+
+    private fun hasAudio(uri: Uri): Boolean {
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(getApplication<Application>(), uri)
+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) != null
+        } catch (e: Exception) { false } finally { r.release() }
     }
 
     private val voicePlayer = ExoPlayer.Builder(app).build()
@@ -330,18 +342,20 @@ class EditorViewModel(app: Application, private val state: SavedStateHandle) : A
                 /* Hazirki ya-da indiki aydym */
                 val next = p?.placed(p.clips.sumOf { it.lengthMs }, lane == 1)?.firstOrNull { at < it.begin + it.length }
                 val m = next?.music
-                val key = m?.let { "${it.id} ${it.uri} ${it.from} ${it.to}" }
+                val key = m?.let { "${it.id} ${it.uri} ${it.from} ${it.to} ${it.loop}" }
                 if (key != loaded[lane]) {
                     loaded[lane] = key
                     audio.clearMediaItems()
                     if (m != null) {
                         audio.setMediaItem(Clip(m.uri, m.name, m.durationMs, m.from, m.to).mediaItem())
+                        audio.repeatMode = if (m.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                         audio.prepare()
                     }
                 }
                 val inside = if (next != null) at - next.begin else -1L
                 if (next != null && m != null && player.isPlaying && !recording && inside >= 0) {
-                    if (kotlin.math.abs(audio.currentPosition - inside) > 300) audio.seekTo(inside)
+                    val position = if (m.loop) inside % (m.to - m.from).coerceAtLeast(1) else inside
+                    if (kotlin.math.abs(audio.currentPosition - position) > 300) audio.seekTo(position)
                     audio.volume = m.gain(inside, next.length)
                     audio.play()
                 } else audio.pause()
