@@ -16,9 +16,10 @@ import com.anadu.edit.ExportViewModel
 
 @Composable
 fun ExportDialog(project: com.anadu.edit.data.Project, vm: ExportViewModel = viewModel(), close: () -> Unit) {
-    var side by rememberSaveable { mutableIntStateOf(720) }
-    var fps by rememberSaveable { mutableIntStateOf(30) }
     val context = LocalContext.current
+    val prefs = context.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
+    var side by rememberSaveable { mutableIntStateOf(prefs.getInt("side", 720)) }
+    var fps by rememberSaveable { mutableIntStateOf(prefs.getInt("fps", 30)) }
     val state = vm.state
     val view = LocalView.current
     DisposableEffect(state is ExportState.Running) {
@@ -74,7 +75,7 @@ fun ExportDialog(project: com.anadu.edit.data.Project, vm: ExportViewModel = vie
         },
         confirmButton = {
             when (state) {
-                is ExportState.Idle -> TextButton({ vm.start(project, side, fps) }) { Text("Başla") }
+                is ExportState.Idle -> TextButton({ prefs.edit().putInt("side", side).putInt("fps", fps).apply(); vm.start(project, side, fps) }) { Text("Başla") }
                 is ExportState.Done -> Row {
                     TextButton({ send(Intent(Intent.ACTION_VIEW).setDataAndType(state.uri, "video/mp4")) }) { Text("Aç") }
                     TextButton({ send(Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, state.uri)) }) { Text("Paýlaş") }
