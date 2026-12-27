@@ -31,8 +31,9 @@ fun StickerDialog(vm: EditorViewModel, s: Sticker, total: Long) {
         changed = vm.current?.stickers?.find { it.id == s.id } != s,
         title = { Text(if (s.image.isNotEmpty()) "Surat" else "Stiker") },
         text = {
-            Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.45f).dp).verticalScroll(rememberScrollState())) {
                 if (s.image.isEmpty()) {
+                Head("Görnüş")
                 /* Stikerin sekili gorunyar */
                 Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                     stickerNames.indices.forEach { i ->
@@ -53,10 +54,13 @@ fun StickerDialog(vm: EditorViewModel, s: Sticker, total: Long) {
                 }
                 if (s.emoji.isEmpty()) Swatches(colors, s.color) { set(s.copy(color = it)) }
                 }
+                Head("Animasiýa")
                 Chips(stickerAnims, s.anim) { set(s.copy(anim = it)) }
+                Head("Ýerleşiş we ölçeg")
                 Text("Kese ýeri: ${(s.x * 100).roundToInt()}%"); Slider(s.x, { set(s.copy(x = it)) })
                 Text("Dik ýeri: ${(s.y * 100).roundToInt()}%"); Slider(s.y, { set(s.copy(y = it)) })
                 Text("Ölçegi: ${(s.size * 100).roundToInt()}%"); Slider(s.size, { set(s.copy(size = it)) }, valueRange = 0.08f..1f)
+                Head("Wagt")
                 Text("Wagty: %.1f – %.1f s".format(s.start / 1000f, s.end / 1000f))
                 RangeSlider(s.start.toFloat()..s.end.toFloat(), {
                     if (it.endInclusive - it.start >= 200) set(s.copy(start = it.start.toLong(), end = it.endInclusive.toLong()))
@@ -65,7 +69,7 @@ fun StickerDialog(vm: EditorViewModel, s: Sticker, total: Long) {
                 TimeStep("Soňy", s.end, vm::now) { set(s.copy(end = it.coerceIn(s.start + 200, maxOf(total, s.end)))) }
             }
         },
-        confirmButton = { TextButton({ vm.saveSticker(s); vm.sticker = null }) { Text("Ýatda sakla") } },
+        confirmButton = { Button({ vm.saveSticker(s); vm.sticker = null }) { Text("Ýatda sakla") } },
         delete = if (vm.current?.stickers?.any { it.id == s.id } == true) { { vm.deleteSticker(s.id); vm.sticker = null } } else null,
         dismissButton = { TextButton({ vm.sticker = null }) { Text("Ýatyr") } })
 }
