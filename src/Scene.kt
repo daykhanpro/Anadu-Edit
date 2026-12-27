@@ -48,9 +48,9 @@ fun sceneKey(project: Project, ms: Long): List<Any> {
         val dt = ms - t.start
         key += t.id
         key.add(t.words.map { dt >= it.from && dt < it.to })
-        if (t.anim == 1) key += (minOf(dt, t.end - ms) / 400f).coerceIn(0f, 1f)
-        if (t.anim == 2 || t.anim == 3 || (t.anim >= 5 && dt < 450)) key += ms
-        if (t.anim == 4) key += typedCount(t, dt)
+        if (t.anim == 1) key += (minOf(dt, t.end - ms) * t.animSpeed / 400f).coerceIn(0f, 1f)
+        if (t.anim in listOf(2, 3, 8, 9, 12, 13) || (t.anim in listOf(5, 6, 7, 10, 11, 14) && dt * t.animSpeed < 450)) key += ms
+        if (t.anim == 4) key += typedCount(t, (dt * t.animSpeed).toLong())
     }
     return key
 }
