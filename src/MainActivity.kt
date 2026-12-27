@@ -15,5 +15,5 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(bars, bars)
         setContent { App(vm) }
     }
-    override fun onStop() { super.onStop(); vm.player.pause() }
+    override fun onStop() { super.onStop(); vm.stopRecording(); vm.player.pause() }
 }
