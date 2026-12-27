@@ -48,6 +48,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -92,9 +93,10 @@ internal suspend fun frame(context: Context, uri: String, ms: Long): Bitmap? {
 
 
 @Composable
-fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Long, addMusic: () -> Unit, transition: (Int) -> Unit, onZoom: (Float) -> Unit) {
+fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Long, addMusic: () -> Unit, transition: (Int) -> Unit, addClip: () -> Unit, playing: Boolean, onZoom: (Float) -> Unit) {
     val density = LocalDensity.current.density
     val scroll = rememberScrollState()
+    val down = rememberScrollState()
     val total = p.clips.sumOf { it.lengthMs }
     val starts = p.clips.runningFold(0L) { a, c -> a + c.lengthMs }
     fun dp(ms: Long) = (ms / 1000f * zoom).dp
@@ -169,7 +171,7 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
                     } while (e.changes.any { it.pressed })
                 }
             }
-            .verticalScroll(rememberScrollState()).horizontalScroll(scroll)
+            .verticalScroll(down).horizontalScroll(scroll)
     ) {
         Column(Modifier.padding(start = half, end = half, top = 8.dp).width(dp(total)), Arrangement.spacedBy(4.dp)) {
             /* Wagt çyzgyjy: diňe görünýän belgiler */
@@ -294,6 +296,15 @@ fun Timeline(vm: EditorViewModel, p: Project, zoom: Float, current: Int, at: Lon
         }
     }
     Box(Modifier.width(2.dp).height(timelineHeight).background(Color.White))
+    /* Wideo goşmak: klip zolagynyň çepinde, dik aýlananda zolak bilen bile süýşýär */
+    /* Timeline süýşýärkä (barmak bilen ýa oýnadylanda) düwme gizlenýär */
+    if (!user && !playing) Box(Modifier.matchParentSize().clipToBounds()) {
+        Box(Modifier.offset(x = half - 72.dp, y = 32.dp - (down.value / density).dp).size(48.dp)
+            .clip(RoundedCornerShape(10.dp)).background(Accent)
+            .clickable(onClickLabel = "Wideo ýa surat goş", onClick = addClip), Alignment.Center) {
+            Icon(Icons.Default.Add, "Wideo ýa surat goş", Modifier.size(28.dp), tint = Ink)
+        }
+    }
     /* Bir barmak bilen ulaltmak */
     Row(Modifier.align(Alignment.TopEnd).background(Color(0xCC000000), RoundedCornerShape(8.dp))) {
         listOf("−" to 0.7f, "+" to 1.4f).forEach { (sign, k) ->
