@@ -142,11 +142,19 @@ class ExportViewModel(app: Application) : AndroidViewModel(app) {
             val track = EditedMediaItemSequence.Builder()
             var cursor = 0L
             songs.forEach { (music, begin, length) ->
-                val item = Clip(music.uri, music.name, music.durationMs, music.from, music.from + length).mediaItem()
                 if (begin > cursor) track.addGap((begin - cursor) * 1000)
-                track.addItem(EditedMediaItem.Builder(item).setRemoveVideo(true)
-                    .setEffects(Effects(listOf(resample(), GainProcessor { music.gain(it, length) }), emptyList())).build())
-                cursor = begin + length
+                val span = music.to - music.from
+                var done = 0L
+                /* Gaýtalanýan saz birnäçe bölekden durýar */
+                while (span > 0 && length - done >= 50) {
+                    val offsetInSong = done
+                    val part = minOf(span, length - done)
+                    val item = Clip(music.uri, music.name, music.durationMs, music.from, music.from + part).mediaItem()
+                    track.addItem(EditedMediaItem.Builder(item).setRemoveVideo(true)
+                        .setEffects(Effects(listOf(resample(), GainProcessor { music.gain(offsetInSong + it, length) }), emptyList())).build())
+                    done += part
+                }
+                cursor = begin + done
             }
             sequences.add(track.build())
         }
