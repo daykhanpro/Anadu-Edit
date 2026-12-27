@@ -391,7 +391,7 @@ private fun Lane(tint: Color, label: String, x: Dp, width: Dp, stamp: Any, open:
 }
 
 @Composable
-private fun Wave(m: com.anadu.edit.data.Music, length: Long) {
+internal fun Wave(m: com.anadu.edit.data.Music, length: Long) {
     val context = LocalContext.current
     val peaks by produceState(FloatArray(0), m.uri) { value = com.anadu.edit.wave(context, m.uri, m.durationMs) }
     val span = (m.to - m.from).coerceAtLeast(1)
