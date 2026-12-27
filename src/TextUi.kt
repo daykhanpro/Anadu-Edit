@@ -74,6 +74,17 @@ private fun Sample(item: TextItem, selected: Boolean, label: String?, ms: Long =
         if (label != null) Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall)
     }
 
+/* Ady, bahasy we slaýderi bir toparda */
+@Composable
+private fun Param(name: String, shown: String, value: Float, range: ClosedFloatingPointRange<Float>, set: (Float) -> Unit) =
+    Column {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            Text(name, style = MaterialTheme.typography.labelLarge)
+            Text(shown, style = MaterialTheme.typography.labelLarge, color = Accent)
+        }
+        Slider(value, set, valueRange = range)
+    }
+
 /* Öz reňkiňi saýlamak */
 @Composable
 private fun Mixer(color: Int, set: (Int) -> Unit) {
@@ -95,7 +106,7 @@ fun TextDialog(vm: EditorViewModel, t: TextItem, total: Long) {
     /* Stil: 0 harp, 1 fon, 2 kontur renki */
     var part by remember { mutableIntStateOf(0) }
     var custom by remember { mutableStateOf(false) }
-    var setting by remember { mutableIntStateOf(0) }
+    var section by remember { mutableIntStateOf(0) }
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.4f).dp
     fun set(n: TextItem) { vm.draft = n }
     fun split(s: String) = s.trim().split(Regex("\\s+"))
@@ -109,11 +120,11 @@ fun TextDialog(vm: EditorViewModel, t: TextItem, total: Long) {
         changed = if (saved == null) t.text.isNotBlank() else saved != t,
         title = {
             ScrollableTabRow(selectedTabIndex = tab, containerColor = Panel, edgePadding = 0.dp) {
-                listOf("Klawiatura", "Stil", "Şrift", "Animasiýa", "Wagt").forEachIndexed { i, n -> Tab(tab == i, { tab = i }, text = { Text(n) }) }
+                listOf("Tekst", "Stil", "Şrift", "Animasiýa", "Wagt").forEachIndexed { i, n -> Tab(tab == i, { tab = i }, text = { Text(n) }) }
             }
         },
         text = {
-            Column(Modifier.heightIn(max = maxHeight).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().height(maxHeight).verticalScroll(key(tab) { rememberScrollState() }), Arrangement.spacedBy(8.dp)) {
                 when (tab) {
                     0 -> {
                         OutlinedTextField(t.text, {
@@ -123,33 +134,42 @@ fun TextDialog(vm: EditorViewModel, t: TextItem, total: Long) {
                         }, Modifier.fillMaxWidth(), label = { Text("Tekst") }, maxLines = 4, isError = cut, supportingText = {
                             Text(if (cut) "Iň köp 200 harp we 6 setir" else "${t.text.length}/200")
                         })
+                        Text("Deňleme", style = MaterialTheme.typography.labelLarge)
                         Chips(listOf("Çepe", "Merkeze", "Saga"), t.align) { set(t.copy(align = it)) }
                     }
                     1 -> {
-                        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) {
-                            styles.forEach { s ->
-                                val styled = t.copy(color = s.color, bg = s.bg, outline = s.outline, shadow = s.shadow, round = s.round)
-                                Sample(styled.copy(anim = 0), styled == t, null) { custom = false; set(styled) }
+                        Chips(listOf("Taýýar", "Reňk", "Ölçeg", "Ýerleşiş"), section) { section = it }
+                        when (section) {
+                            0 -> Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) {
+                                styles.forEach { s ->
+                                    val styled = t.copy(color = s.color, bg = s.bg, outline = s.outline, shadow = s.shadow, round = s.round)
+                                    Sample(styled.copy(anim = 0), styled == t, null) { custom = false; set(styled) }
+                                }
                             }
-                        }
-                        Chips(listOf("Harp reňki", "Fon", "Kontur"), part) { part = it; custom = false }
-                        val color = when (part) { 0 -> t.color; 1 -> t.bg; else -> t.outline }
-                        fun paint(c: Int) = set(when (part) { 0 -> t.copy(color = c); 1 -> t.copy(bg = c); else -> t.copy(outline = c) })
-                        Swatches(if (part == 0) colors else listOf(0) + colors, color) { custom = false; paint(it) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(custom, { custom = !custom }, { Text("Öz reňkim") })
-                            FilterChip(t.shadow, { set(t.copy(shadow = !t.shadow)) }, { Text("Kölege") })
-                            FilterChip(t.round, { set(t.copy(round = !t.round)) }, { Text("Tegelek fon") })
-                        }
-                        if (custom) key(part) { Mixer(color) { paint(it) } }
-                        Chips(listOf("Ölçeg", "Aralyk", "Aýdyňlyk", "Aýlaw", "Kese", "Dik"), setting) { setting = it }
-                        when (setting) {
-                            0 -> Slider(t.size, { set(t.copy(size = it)) }, valueRange = 0.04f..0.18f)
-                            1 -> Slider(t.spacing, { set(t.copy(spacing = it)) }, valueRange = 0f..0.5f)
-                            2 -> Slider(t.opacity, { set(t.copy(opacity = it)) }, valueRange = 0.1f..1f)
-                            3 -> Slider(t.rotation, { set(t.copy(rotation = if (kotlin.math.abs(it) < 4f) 0f else it)) }, valueRange = -180f..180f)
-                            4 -> Slider(t.x, { set(t.copy(x = it)) })
-                            else -> Slider(t.y, { set(t.copy(y = it)) }, valueRange = 0.05f..0.95f)
+                            1 -> {
+                                Chips(listOf("Harp", "Fon", "Kontur"), part) { part = it; custom = false }
+                                val color = when (part) { 0 -> t.color; 1 -> t.bg; else -> t.outline }
+                                fun paint(c: Int) = set(when (part) { 0 -> t.copy(color = c); 1 -> t.copy(bg = c); else -> t.copy(outline = c) })
+                                Swatches(if (part == 0) colors else listOf(0) + colors, color) { custom = false; paint(it) }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FilterChip(custom, { custom = !custom }, { Text("Öz reňkim") })
+                                    FilterChip(t.shadow, { set(t.copy(shadow = !t.shadow)) }, { Text("Kölege") })
+                                    FilterChip(t.round, { set(t.copy(round = !t.round)) }, { Text("Tegelek fon") })
+                                }
+                                if (custom) key(part) { Mixer(color) { paint(it) } }
+                            }
+                            2 -> {
+                                Param("Ölçeg", "${(t.size / 0.08f * 100).toInt()}%", t.size, 0.04f..0.18f) { set(t.copy(size = it)) }
+                                Param("Harp aralygy", "${(t.spacing * 100).toInt()}%", t.spacing, 0f..0.5f) { set(t.copy(spacing = it)) }
+                                Param("Aýdyňlyk", "${(t.opacity * 100).toInt()}%", t.opacity, 0.1f..1f) { set(t.copy(opacity = it)) }
+                            }
+                            else -> {
+                                Param("Keseligine", "${(t.x * 100).toInt()}%", t.x, 0f..1f) { set(t.copy(x = it)) }
+                                Param("Dikligine", "${(t.y * 100).toInt()}%", t.y, 0.05f..0.95f) { set(t.copy(y = it)) }
+                                Param("Aýlaw", "${t.rotation.toInt()}°", t.rotation, -180f..180f) {
+                                    set(t.copy(rotation = if (kotlin.math.abs(it) < 4f) 0f else it))
+                                }
+                            }
                         }
                     }
                     2 -> fontNames.indices.chunked(4).forEach { row ->
@@ -193,7 +213,7 @@ fun TextDialog(vm: EditorViewModel, t: TextItem, total: Long) {
             }
         },
         confirmButton = {
-            TextButton({
+            Button({
                 val clean = t.text.split('\n').joinToString("\n") { it.trim().replace(Regex(" +"), " ") }.trim()
                 vm.saveText(t.copy(text = clean))
                 vm.draft = null
