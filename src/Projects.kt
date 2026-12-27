@@ -40,7 +40,9 @@ data class Music(
     val start: Long = 0,
     val id: Long = System.nanoTime(),
     /* ses ýazgysy: aýdym bilen bile eşidilýär */
-    val voice: Boolean = false
+    val voice: Boolean = false,
+    /* indiki saza ýa-da wideonyň ahyryna çenli gaýtalanýar */
+    val loop: Boolean = false
 ) {
     fun startIn(total: Long) = start.coerceIn(0, maxOf(0L, total - 500))
     fun lengthIn(total: Long) = minOf(to - from, total - startIn(total)).coerceAtLeast(0)
@@ -61,9 +63,11 @@ data class Project(val id: String, val name: String, val clips: List<Clip> = emp
 data class Placed(val music: Music, val begin: Long, val length: Long)
 fun Project.placed(total: Long, voice: Boolean = false): List<Placed> {
     var end = 0L
-    return musics.filter { it.voice == voice }.sortedBy { it.start }.mapNotNull { m ->
+    val lane = musics.filter { it.voice == voice }.sortedBy { it.start }
+    return lane.mapIndexedNotNull { i, m ->
         val begin = maxOf(m.startIn(total), end)
-        val length = minOf(m.to - m.from, total - begin)
+        val until = lane.getOrNull(i + 1)?.startIn(total) ?: total
+        val length = if (m.loop && until > begin) until - begin else minOf(m.to - m.from, total - begin)
         if (length <= 0) null else { end = begin + length; Placed(m, begin, length) }
     }
 }
@@ -108,7 +112,7 @@ class ProjectStore(context: Context) {
             }, (p.optJSONArray("musics") ?: JSONArray().apply { p.optJSONObject("music")?.let { put(it) } }).items { m ->
                 Music(m.getString("uri"), m.getString("name"), m.getLong("dur"), m.getLong("from"), m.getLong("to"),
                     m.getDouble("volume").toFloat(), m.getLong("fadeIn"), m.getLong("fadeOut"), m.optLong("at"),
-                    m.optLong("mid", System.nanoTime()), m.optBoolean("voice"))
+                    m.optLong("mid", System.nanoTime()), m.optBoolean("voice"), m.optBoolean("loop"))
             }, p.optJSONArray("stickers").items { k ->
                 Sticker(k.getLong("id"), k.getInt("shape"), k.getLong("start"), k.getLong("end"), k.getInt("color"),
                     k.getDouble("x").toFloat(), k.getDouble("y").toFloat(), k.getDouble("size").toFloat(), k.optString("image"), k.optString("emoji"), k.optInt("anim"))
@@ -136,7 +140,7 @@ class ProjectStore(context: Context) {
             p.musics.forEach {
                 musics.put(JSONObject().put("uri", it.uri).put("name", it.name).put("dur", it.durationMs).put("from", it.from)
                     .put("to", it.to).put("volume", it.volume.toDouble()).put("fadeIn", it.fadeIn).put("fadeOut", it.fadeOut)
-                    .put("at", it.start).put("mid", it.id).put("voice", it.voice))
+                    .put("at", it.start).put("mid", it.id).put("voice", it.voice).put("loop", it.loop))
             }
             val stickers = JSONArray()
             p.stickers.forEach {
